@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineLAN Server v1.2.0 — پنل امن مدیریت</title>
+  <style>
+    body { margin: 0; font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif; background: #07080c; color: #f5f6fa; }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px; }
+    .card { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; padding: 20px; margin-bottom: 18px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 16px; }
+    .kpi b { display: block; font-size: 26px; margin-top: 6px; }
+    button { cursor: pointer; border: none; border-radius: 999px; padding: 9px 18px; font-weight: 600; font-family: inherit; }
+    .btn-w { background: #fff; color: #080a0f; }
+    .btn-gold { background: rgba(244,193,93,0.18); color: #f4c15d; border: 1px solid rgba(244,193,93,0.35); }
+    .btn-del { background: transparent; color: #f87171; padding: 4px 10px; }
+    input, select { background: #10121a; color: #fff; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 9px 12px; font-family: inherit; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px; }
+    .ltr { direction: ltr; unicode-bidi: embed; font-family: monospace; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e2230; border: 1px solid rgba(255,255,255,0.15); padding: 10px 20px; border-radius: 999px; display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row" style="justify-content:space-between; margin-bottom:20px;">
+      <div>
+        <h1 style="margin:0; font-size:22px;">CineLAN Server <span style="color:#f4c15d; font-size:13px;">v1.2.0 (Hardened)</span></h1>
+        <p id="addr" style="margin:4px 0 0; color:#9aa3b2; font-size:13px;">در حال دریافت وضعیت...</p>
+      </div>
+      <div class="row">
+        <button class="btn-gold" id="btn-auto-sub">دانلود خودکار زیرنویس فارسی</button>
+        <button class="btn-w" id="btn-scan">اسکن مجدد پوشه‌ها</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کل فیلم‌ها</span><b id="k-movies">0</b></div>
+      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">بدون زیرنویس فارسی</span><b id="k-missing" style="color:#f4c15d;">0</b></div>
+      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کل زیرنویس‌ها</span><b id="k-subs">0</b></div>
+      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کش پوستر روی PC</span><b id="k-cache">0 MB</b></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">توکن جفت‌سازی امن تلویزیون (Pairing Token)</h3>
+      <p style="font-size:12px;color:#9aa3b2;margin-top:0;">این کد را فقط یک‌بار داخل تنظیمات اپلیکیشن اندروید تی‌وی وارد کنید. هیچ دستگاه ناشناسی در شبکه نمی‌تواند بدون آن متصل شود.</p>
+      <div class="row">
+        <input id="pair-token" class="ltr" readonly style="flex:1; min-width:260px;" />
+        <button class="btn-w" id="btn-copy-token">کپی توکن</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">پوشه‌های کامپیوتر و هارد اکسترنال</h3>
+      <div id="sources"></div>
+      <div class="row" style="margin-top:14px;">
+        <input id="src-name" placeholder="نام نمایشی" style="flex:1; min-width:160px;" />
+        <input id="src-path" class="ltr" placeholder="D:\Movies" style="flex:2; min-width:220px;" />
+        <select id="src-type">
+          <option value="pc">پوشه کامپیوتر</option>
+          <option value="hdd">هارد اکسترنال</option>
+        </select>
+        <button class="btn-w" id="btn-add-src">افزودن منبع</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">کلیدهای API (به‌صورت امن مخفی می‌شوند)</h3>
+      <div class="row">
+        <input id="set-tmdb" type="password" class="ltr" placeholder="TMDb API Key (جدید)" style="flex:1; min-width:220px;" />
+        <input id="set-os" type="password" class="ltr" placeholder="OpenSubtitles API Key (جدید)" style="flex:1; min-width:220px;" />
+        <button class="btn-w" id="btn-save-set">ذخیره امن</button>
+      </div>
+      <p id="key-status" style="font-size:12px;color:#9aa3b2;margin-bottom:0;"></p>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script>
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 3000);
+    }
+    // Safe DOM builder — ZERO innerHTML XSS exposure!
+    function renderSources(srcs) {
+      const box = document.getElementById('sources');
+      box.replaceChildren();
+      if (!srcs.length) {
+        const p = document.createElement('p');
+        p.style.color = '#9aa3b2'; p.style.fontSize = '13px';
+        p.textContent = 'هنوز پوشه‌ای اضافه نشده است.';
+        box.appendChild(p);
+        return;
+      }
+      for (const s of srcs) {
+        const item = document.createElement('div');
+        item.className = 'item';
+        const left = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = s.name;
+        const kind = document.createElement('span');
+        kind.style.fontSize = '11px'; kind.style.color = '#9aa3b2';
+        kind.textContent = ' (' + (s.source_type === 'pc' ? 'کامپیوتر' : 'هارد اکسترنال') + ')';
+        const pathEl = document.createElement('div');
+        pathEl.className = 'ltr'; pathEl.style.fontSize = '12px'; pathEl.style.color = '#9aa3b2';
+        pathEl.textContent = s.path;
+        left.append(title, kind, pathEl);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-del';
+        delBtn.textContent = 'حذف';
+        delBtn.addEventListener('click', async () => {
+          await fetch('/api/sources/' + encodeURIComponent(s.id), { method: 'DELETE' });
+          toast('منبع حذف شد'); loadAll();
+        });
+        item.append(left, delBtn);
+        box.appendChild(item);
+      }
+    }
+    async function loadAll() {
+      const st = await (await fetch('/api/status')).json();
+      document.getElementById('addr').textContent = `آدرس شبکه داخلی: http://${st.ip}:${st.port} • نسخه ${st.version}`;
+      document.getElementById('k-movies').textContent = st.movies_count;
+      document.getElementById('k-missing').textContent = st.missing_persian_sub_count;
+      document.getElementById('k-subs').textContent = st.subtitles_count;
+      document.getElementById('k-cache').textContent = st.poster_cache_mb + ' MB';
+
+      const pt = await (await fetch('/api/pairing-token')).json();
+      document.getElementById('pair-token').value = pt.pairing_token || '';
+
+      renderSources(await (await fetch('/api/sources')).json());
+
+      const sets = await (await fetch('/api/settings')).json();
+      document.getElementById('key-status').textContent =
+        `TMDb: ${sets.tmdb_configured ? sets.tmdb_api_key_masked : 'ثبت نشده'} | OpenSubtitles: ${sets.opensubtitles_configured ? sets.opensubtitles_api_key_masked : 'ثبت نشده'}`;
+    }
+    document.getElementById('btn-copy-token').addEventListener('click', async () => {
+      const val = document.getElementById('pair-token').value;
+      try { await navigator.clipboard.writeText(val); } catch (_) {
+        const inp = document.getElementById('pair-token'); inp.select(); document.execCommand('copy');
+      }
+      toast('توکن کپی شد');
+    });
+    document.getElementById('btn-add-src').addEventListener('click', async () => {
+      const name = document.getElementById('src-name').value.trim();
+      const path = document.getElementById('src-path').value.trim();
+      const source_type = document.getElementById('src-type').value;
+      if (!name || !path) return toast('نام و مسیر را وارد کنید');
+      const res = await fetch('/api/sources', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, path, source_type}) });
+      if (!res.ok) { const e = await res.json(); return toast(e.detail || 'خطا'); }
+      document.getElementById('src-name').value = '';
+      document.getElementById('src-path').value = '';
+      toast('منبع اضافه شد'); loadAll();
+    });
+    document.getElementById('btn-scan').addEventListener('click', async () => {
+      toast('در حال اسکن پوشه‌ها...');
+      const r = await (await fetch('/api/scan', { method:'POST' })).json();
+      toast(`${r.added_movies} فیلم جدید و ${r.found_subtitles} زیرنویس پیدا شد`);
+      loadAll();
+    });
+    document.getElementById('btn-auto-sub').addEventListener('click', async () => {
+      toast('در حال جستجو و دانلود زیرنویس فارسی...');
+      const res = await fetch('/api/subtitles/auto-download-missing', { method:'POST' });
+      const data = await res.json();
+      if (!res.ok) return toast(data.detail || 'خطا');
+      toast(`بررسی ${data.checked} فیلم • دانلود موفق: ${data.downloaded}`);
+      loadAll();
+    });
+    document.getElementById('btn-save-set').addEventListener('click', async () => {
+      const body = {};
+      const tmdb = document.getElementById('set-tmdb').value.trim();
+      const os = document.getElementById('set-os').value.trim();
+      if (tmdb) body.tmdb_api_key = tmdb;
+      if (os) body.opensubtitles_api_key = os;
+      await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      document.getElementById('set-tmdb').value = '';
+      document.getElementById('set-os').value = '';
+      toast('کلیدها با امنیت ذخیره شدند'); loadAll();
+    });
+    loadAll();
+  </script>
+</body>
+</html>

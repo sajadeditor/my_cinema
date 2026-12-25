@@ -1,0 +1,163 @@
+import os
+import re
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
+
+import requests
+
+from db import POSTER_DIR, get_conn, get_settings
+from subtitle_service import detect_encoding_and_language
+
+VIDEO_EXTS = {".mkv", ".mp4", ".avi", ".mov", ".wmv", ".m4v", ".ts", ".webm"}
+SUB_EXTS = {".srt", ".ass", ".ssa", ".vtt", ".sub"}
+POSTER_NAMES = ("poster.jpg", "poster.png", "folder.jpg", "cover.jpg", "backdrop.jpg")
+MAX_POSTER_BYTES = 8 * 1024 * 1024
+
+QUALITY_RE = re.compile(r"\b(2160p|4k|1080p|720p|480p|hdr|web-dl|webrip|bluray|brrip|bdrip|dvdrip|hdrip|remux)\b", re.I)
+YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+NOISE_RE = re.compile(
+    r"\b(x264|x265|hevc|h264|h265|10bit|8bit|aac|ac3|dts|ddp5\.1|yts|rarbg|farsi|dubbed|subbed|softsub|psa|yify|evo|sparks|internal|extended|proper|repack)\b",
+    re.I,
+)
+
+TMDB_GENRE_FA = {
+    28: "اکشن", 12: "ماجراجویی", 16: "انیمیشن", 35: "کمدی", 80: "جنایی",
+    99: "مستند", 18: "درام", 10751: "خانوادگی", 14: "فانتزی", 36: "تاریخی",
+    27: "ترسناک", 10402: "موزیکال", 9648: "معمایی", 10749: "عاشقانه",
+    878: "علمی‌تخیلی", 53: "هیجان‌انگیز", 10752: "جنگی", 37: "وسترن",
+}
+
+
+def clean_title_and_year(raw_name: str) -> Tuple[str, Optional[int], str]:
+    name = Path(raw_name).stem
+    quality = " · ".join(dict.fromkeys([q.upper() for q in QUALITY_RE.findall(name)[:2]]))
+    cleaned = re.sub(r"[._\[\]()-]+", " ", name)
+    ym = YEAR_RE.search(cleaned)
+    year = int(ym.group(1)) if ym else None
+    if ym:
+        cleaned = cleaned[: ym.start()]
+    cleaned = NOISE_RE.sub("", QUALITY_RE.sub("", cleaned))
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned or name, year, quality
+
+
+def scan_all_pc_sources() -> Dict[str, int]:
+    conn = get_conn()
+    sources = conn.execute("SELECT * FROM sources WHERE source_type='pc' AND enabled=1").fetchall()
+    added_movies = 0
+    found_subs = 0
+
+    for src in sources:
+        root_path = src["path"]
+        if not os.path.isdir(root_path):
+            continue
+        for dirpath, _, filenames in os.walk(root_path, followlinks=False):
+            videos = [f for f in filenames if Path(f).suffix.lower() in VIDEO_EXTS]
+            subs = [f for f in filenames if Path(f).suffix.lower() in SUB_EXTS]
+            local_poster = next((f for f in filenames if f.lower() in POSTER_NAMES), None)
+            for vf in videos:
+                full_video = os.path.join(dirpath, vf)
+                try:
+                    fsize = os.path.getsize(full_video)
+                except OSError:
+                    fsize = 0
+                parse_src = os.path.basename(dirpath) if (dirpath != root_path and len(videos) == 1) else vf
+                clean_title, year, quality = clean_title_and_year(parse_src)
+                existing = conn.execute("SELECT id FROM movies WHERE file_path=?", (full_video,)).fetchone()
+                if existing:
+                    movie_id = existing["id"]
+                else:
+                    ext_label = Path(vf).suffix.lstrip(".").upper()
+                    cur = conn.execute(
+                        "INSERT INTO movies (source_id, title, original_title, year, quality, folder_path, video_file, file_path, file_size, poster_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (src["id"], clean_title, clean_title, year, f"{quality} {ext_label}".strip(), dirpath, vf, full_video, fsize, os.path.join(dirpath, local_poster) if local_poster else None),
+                    )
+                    movie_id = cur.lastrowid
+                    added_movies += 1
+
+                has_fa = False
+                for sf in subs:
+                    full_sub = os.path.join(dirpath, sf)
+                    ex_sub = conn.execute("SELECT id, language FROM subtitles WHERE movie_id=? AND file_path=?", (movie_id, full_sub)).fetchone()
+                    if ex_sub:
+                        if ex_sub["language"] == "fa":
+                            has_fa = True
+                        continue
+                    enc, lang = detect_encoding_and_language(full_sub)
+                    conn.execute("INSERT INTO subtitles (movie_id, file_path, file_name, language, encoding, source) VALUES (?, ?, ?, ?, ?, 'local')", (movie_id, full_sub, sf, lang, enc))
+                    found_subs += 1
+                    if lang == "fa":
+                        has_fa = True
+                if not has_fa:
+                    has_fa = bool(conn.execute("SELECT 1 FROM subtitles WHERE movie_id=? AND language='fa' LIMIT 1", (movie_id,)).fetchone())
+                conn.execute("UPDATE movies SET has_persian_sub=? WHERE id=?", (1 if has_fa else 0, movie_id))
+    conn.commit()
+    conn.close()
+    return {"added_movies": added_movies, "found_subtitles": found_subs}
+
+
+def fetch_tmdb_metadata_for_movie(movie_id: int) -> Dict[str, Any]:
+    settings = get_settings()
+    api_key = settings.get("tmdb_api_key", "").strip()
+    if not api_key:
+        raise ValueError("کلید TMDb API وارد نشده است.")
+    conn = get_conn()
+    movie = conn.execute("SELECT * FROM movies WHERE id=?", (movie_id,)).fetchone()
+    if not movie:
+        conn.close()
+        raise ValueError("فیلم پیدا نشد.")
+
+    query = (movie["original_title"] or movie["title"])[:120]
+    params: Dict[str, Any] = {"api_key": api_key, "query": query, "language": "fa-IR"}
+    if movie["year"]:
+        params["year"] = int(movie["year"])
+    resp = requests.get("https://api.themoviedb.org/3/search/movie", params=params, timeout=12)
+    resp.raise_for_status()
+    results = resp.json().get("results") or []
+    if not results:
+        params["language"] = "en-US"
+        resp = requests.get("https://api.themoviedb.org/3/search/movie", params=params, timeout=12)
+        resp.raise_for_status()
+        results = resp.json().get("results") or []
+    if not results:
+        conn.close()
+        return {"updated": False}
+
+    hit = results[0]
+    tmdb_id = str(int(hit["id"]))
+    details = requests.get(f"https://api.themoviedb.org/3/movie/{tmdb_id}", params={"api_key": api_key, "language": "fa-IR"}, timeout=12).json()
+    title_fa = hit.get("title") or movie["title"]
+    orig_title = hit.get("original_title") or movie["original_title"]
+    rel = hit.get("release_date") or ""
+    year = int(rel[:4]) if len(rel) >= 4 else movie["year"]
+    rating = f"{hit.get('vote_average', 0):.1f}" if hit.get("vote_average") else movie["rating"]
+    overview = hit.get("overview") or details.get("overview") or movie["overview"]
+    runtime = details.get("runtime")
+    duration = f"{runtime // 60} ساعت و {runtime % 60} دقیقه" if runtime else movie["duration"]
+    gids = [g["id"] for g in details.get("genres", [])] if details.get("genres") else hit.get("genre_ids", [])
+    genres_fa = ", ".join(TMDB_GENRE_FA[g] for g in gids if g in TMDB_GENRE_FA)
+    imdb_id = details.get("imdb_id") or movie["imdb_id"]
+
+    poster_file = movie["poster_file"]
+    bp = hit.get("backdrop_path") or hit.get("poster_path")
+    if bp and bp.startswith("/"):
+        img_url = f"https://image.tmdb.org/t/p/w780{bp}"
+        with requests.get(img_url, timeout=15, stream=True) as ir:
+            if ir.status_code == 200:
+                chunks, total = [], 0
+                for c in ir.iter_content(32768):
+                    total += len(c)
+                    if total <= MAX_POSTER_BYTES:
+                        chunks.append(c)
+                if total <= MAX_POSTER_BYTES:
+                    local_img = POSTER_DIR / f"movie_{movie_id}.jpg"
+                    local_img.write_bytes(b"".join(chunks))
+                    poster_file = str(local_img)
+
+    conn.execute(
+        "UPDATE movies SET title=?, original_title=?, year=?, rating=?, duration=?, genres=?, overview=?, tmdb_id=?, imdb_id=?, poster_file=? WHERE id=?",
+        (title_fa, orig_title, year, rating, duration, genres_fa, overview, tmdb_id, imdb_id, poster_file, movie_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"updated": True, "title": title_fa, "year": year, "rating": rating}

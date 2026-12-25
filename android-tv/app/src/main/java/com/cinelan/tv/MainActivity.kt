@@ -1,0 +1,53 @@
+package com.cinelan.tv
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import coil.Coil
+import coil.ImageLoader
+import coil.disk.DiskCache
+import com.cinelan.tv.data.ApiClient
+import com.cinelan.tv.data.MdnsDiscovery
+import com.cinelan.tv.ui.CineLanTvApp
+
+class MainActivity : ComponentActivity() {
+    private var mdns: MdnsDiscovery? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Strict 20 MB disk cache to protect limited Android TV storage
+        val slimLoader = ImageLoader.Builder(this)
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("cinelan_img"))
+                    .maxSizeBytes(20L * 1024 * 1024)
+                    .build()
+            }
+            .build()
+        Coil.setImageLoader(slimLoader)
+
+        val prefs = getSharedPreferences("cinelan_prefs", Context.MODE_PRIVATE)
+        val savedUrl = prefs.getString("server_url", "http://192.168.1.105:8096") ?: "http://192.168.1.105:8096"
+        val savedToken = prefs.getString("pairing_token", "") ?: ""
+
+        setContent {
+            var serverUrl by remember { mutableStateOf(savedUrl) }
+            var pairingToken by remember { mutableStateOf(savedToken) }
+            var online by remember { mutableStateOf(false) }
+            val client = remember(serverUrl, pairingToken) { ApiClient(serverUrl, pairingToken) }
+
+            DisposableEffect(Unit) {
+                mdns = MdnsDiscovery(this@MainActivity) { foundUrl ->
+                    serverUrl = foundUrl
+                    online = true
+                }.also { it.start() }
+                onDispose { mdns?.stop() }
+            }
+
+            CineLanTvApp(apiClient = client, serverOnline = online)
+        }
+    }
+}

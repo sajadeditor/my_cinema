@@ -1,0 +1,467 @@
+import mimetypes
+import os
+import re
+import socket
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import uvicorn
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
+from pydantic import BaseModel, Field
+from zeroconf import ServiceInfo, Zeroconf
+
+from db import POSTER_DIR, SUB_CACHE_DIR, get_conn, get_settings, init_db, update_settings
+from scanner import fetch_tmdb_metadata_for_movie, scan_all_pc_sources
+from security import (
+    constant_time_equals,
+    is_forbidden_source_path,
+    is_path_within_roots,
+    is_private_or_loopback,
+    mask_secret,
+)
+from subtitle_service import (
+    download_and_save_persian_subtitle,
+    read_subtitle_as_utf8,
+    search_persian_subtitles,
+)
+
+APP_VERSION = "1.2.0"
+RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
+
+init_db()
+app = FastAPI(title="CineLAN Server", version=APP_VERSION)
+# NO wildcard CORS: prevents arbitrary websites in the user's browser from hijacking the local server.
+
+STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+_zc: Optional[Zeroconf] = None
+_svc_info: Optional[ServiceInfo] = None
+
+
+def get_local_ip() -> str:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def get_allowed_roots() -> List[str]:
+    conn = get_conn()
+    rows = conn.execute("SELECT path FROM sources WHERE source_type='pc' AND enabled=1").fetchall()
+    conn.close()
+    return [r["path"] for r in rows] + [str(POSTER_DIR), str(SUB_CACHE_DIR)]
+
+
+def verify_lan_and_auth(
+    request: Request,
+    x_cinelan_token: Optional[str] = Header(default=None),
+    token: Optional[str] = Query(default=None),
+) -> None:
+    client_host = request.client.host if request.client else ""
+    if not is_private_or_loopback(client_host):
+        raise HTTPException(403, "Access restricted to local home network.")
+    # Localhost admin dashboard is allowed directly; LAN devices must present pairing token.
+    if client_host in ("127.0.0.1", "::1"):
+        return
+    expected = get_settings().get("pairing_token", "")
+    provided = x_cinelan_token or token
+    if not constant_time_equals(provided, expected):
+        raise HTTPException(401, "Invalid or missing pairing token.")
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.on_event("startup")
+def startup_mdns() -> None:
+    global _zc, _svc_info
+    settings = get_settings()
+    if settings.get("mdns_enabled") != "1":
+        return
+    try:
+        ip = get_local_ip()
+        port = int(settings.get("port", "8096"))
+        name = settings.get("server_name", "PC-HOME")
+        _zc = Zeroconf()
+        _svc_info = ServiceInfo(
+            "_cinelan._tcp.local.",
+            f"{name}._cinelan._tcp.local.",
+            addresses=[socket.inet_aton(ip)],
+            port=port,
+            properties={"name": name, "version": APP_VERSION},
+        )
+        _zc.register_service(_svc_info)
+    except Exception as exc:
+        print(f"[mDNS] Could not start Zeroconf: {exc}")
+
+
+@app.on_event("shutdown")
+def shutdown_mdns() -> None:
+    global _zc, _svc_info
+    if _zc and _svc_info:
+        try:
+            _zc.unregister_service(_svc_info)
+            _zc.close()
+        except Exception:
+            pass
+
+
+class SourceIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    path: str = Field(..., min_length=1, max_length=400)
+    source_type: str = Field(default="pc", pattern="^(pc|hdd)$")
+    device_id: Optional[str] = Field(default=None, max_length=120)
+
+
+class MoviePatch(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=200)
+    original_title: Optional[str] = Field(default=None, max_length=200)
+    year: Optional[int] = Field(default=None, ge=1888, le=2100)
+    rating: Optional[str] = Field(default=None, max_length=12)
+    genres: Optional[str] = Field(default=None, max_length=240)
+    overview: Optional[str] = Field(default=None, max_length=2000)
+    favorite: Optional[bool] = None
+    watch_later: Optional[bool] = None
+    watched: Optional[bool] = None
+    progress: Optional[int] = Field(default=None, ge=0, le=100)
+    collection_ids: Optional[List[int]] = None
+
+
+class SubDownloadIn(BaseModel):
+    file_id: int = Field(..., gt=0)
+
+
+@app.get("/", response_class=HTMLResponse)
+def serve_dashboard(request: Request):
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Admin dashboard is restricted to the host PC (localhost).")
+    return STATIC_INDEX.read_text(encoding="utf-8")
+
+
+@app.get("/api/status", dependencies=[Depends(verify_lan_and_auth)])
+def api_status():
+    conn = get_conn()
+    movies_count = conn.execute("SELECT COUNT(*) FROM movies").fetchone()[0]
+    missing_fa = conn.execute("SELECT COUNT(*) FROM movies WHERE has_persian_sub=0").fetchone()[0]
+    subs_count = conn.execute("SELECT COUNT(*) FROM subtitles").fetchone()[0]
+    conn.close()
+    cache_bytes = sum(f.stat().st_size for f in POSTER_DIR.glob("*") if f.is_file())
+    settings = get_settings()
+    return {
+        "version": APP_VERSION,
+        "server_name": settings.get("server_name", "PC-HOME"),
+        "ip": get_local_ip(),
+        "port": int(settings.get("port", "8096")),
+        "movies_count": movies_count,
+        "missing_persian_sub_count": missing_fa,
+        "subtitles_count": subs_count,
+        "poster_cache_mb": round(cache_bytes / (1024 * 1024), 2),
+    }
+
+
+@app.get("/api/pairing-token")
+def get_pairing_token(request: Request):
+    # Strictly host PC only — used to pair Android TV once.
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Pairing token can only be viewed on the host PC.")
+    return {"pairing_token": get_settings().get("pairing_token", "")}
+
+
+@app.get("/api/sources", dependencies=[Depends(verify_lan_and_auth)])
+def list_sources():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM sources ORDER BY id DESC").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/sources", dependencies=[Depends(verify_lan_and_auth)])
+def add_source(payload: SourceIn):
+    if payload.source_type == "pc" and is_forbidden_source_path(payload.path):
+        raise HTTPException(400, "System directories cannot be added as media sources.")
+    conn = get_conn()
+    cur = conn.execute(
+        "INSERT INTO sources (name, path, source_type, device_id) VALUES (?, ?, ?, ?)",
+        (payload.name.strip(), payload.path.strip(), payload.source_type, payload.device_id),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM sources WHERE id=?", (cur.lastrowid,)).fetchone()
+    conn.close()
+    return dict(row)
+
+
+@app.delete("/api/sources/{source_id}", dependencies=[Depends(verify_lan_and_auth)])
+def delete_source(source_id: int):
+    conn = get_conn()
+    conn.execute("DELETE FROM sources WHERE id=?", (source_id,))
+    conn.commit()
+    conn.close()
+    return {"deleted": True}
+
+
+@app.post("/api/scan", dependencies=[Depends(verify_lan_and_auth)])
+def run_scan():
+    return scan_all_pc_sources()
+
+
+@app.get("/api/movies", dependencies=[Depends(verify_lan_and_auth)])
+def list_movies(
+    q: Optional[str] = Query(None, max_length=120),
+    genre: Optional[str] = Query(None, max_length=60),
+    source_type: Optional[str] = Query(None, pattern="^(pc|hdd)$"),
+    missing_fa_sub: Optional[bool] = Query(None),
+    favorite: Optional[bool] = Query(None),
+    watch_later: Optional[bool] = Query(None),
+    watched: Optional[bool] = Query(None),
+    collection_id: Optional[int] = Query(None),
+):
+    conn = get_conn()
+    sql = "SELECT m.*, s.name AS source_name, s.source_type AS source_type FROM movies m JOIN sources s ON s.id = m.source_id WHERE 1=1"
+    params: List[Any] = []
+    if q:
+        sql += " AND (m.title LIKE ? OR m.original_title LIKE ? OR m.folder_path LIKE ?)"
+        like = f"%{q}%"
+        params.extend([like, like, like])
+    if genre:
+        sql += " AND m.genres LIKE ?"
+        params.append(f"%{genre}%")
+    if source_type:
+        sql += " AND s.source_type = ?"
+        params.append(source_type)
+    if missing_fa_sub is True:
+        sql += " AND m.has_persian_sub = 0"
+    if favorite is True:
+        sql += " AND m.favorite = 1"
+    if watch_later is True:
+        sql += " AND m.watch_later = 1"
+    if watched is True:
+        sql += " AND m.watched = 1"
+    if collection_id is not None:
+        sql += " AND m.id IN (SELECT movie_id FROM movie_collections WHERE collection_id=?)"
+        params.append(collection_id)
+    sql += " ORDER BY m.id DESC"
+    rows = conn.execute(sql, params).fetchall()
+    roots = get_allowed_roots()
+    result = []
+    for r in rows:
+        d = dict(r)
+        subs = conn.execute("SELECT id, file_name, language, encoding, source FROM subtitles WHERE movie_id=?", (r["id"],)).fetchall()
+        cols = conn.execute("SELECT c.id, c.name FROM collections c JOIN movie_collections mc ON mc.collection_id = c.id WHERE mc.movie_id=?", (r["id"],)).fetchall()
+        d["subtitles"] = [dict(s) for s in subs]
+        d["collections"] = [dict(c) for c in cols]
+        d["available"] = bool(r["source_type"] == "pc" and is_path_within_roots(r["file_path"], roots))
+        result.append(d)
+    conn.close()
+    return result
+
+
+@app.patch("/api/movies/{movie_id}", dependencies=[Depends(verify_lan_and_auth)])
+def patch_movie(movie_id: int, payload: MoviePatch):
+    conn = get_conn()
+    if not conn.execute("SELECT 1 FROM movies WHERE id=?", (movie_id,)).fetchone():
+        conn.close()
+        raise HTTPException(404, "Movie not found")
+    fields, values = [], []
+    for col in ("title", "original_title", "year", "rating", "genres", "overview", "progress"):
+        val = getattr(payload, col)
+        if val is not None:
+            fields.append(f"{col}=?")
+            values.append(val)
+    for bcol in ("favorite", "watch_later", "watched"):
+        val = getattr(payload, bcol)
+        if val is not None:
+            fields.append(f"{bcol}=?")
+            values.append(1 if val else 0)
+    if fields:
+        values.append(movie_id)
+        conn.execute(f"UPDATE movies SET {', '.join(fields)} WHERE id=?", values)
+    if payload.collection_ids is not None:
+        conn.execute("DELETE FROM movie_collections WHERE movie_id=?", (movie_id,))
+        for cid in payload.collection_ids:
+            conn.execute("INSERT OR IGNORE INTO movie_collections (movie_id, collection_id) VALUES (?, ?)", (movie_id, cid))
+    conn.commit()
+    conn.close()
+    return {"updated": True}
+
+
+@app.post("/api/movies/{movie_id}/fetch-metadata", dependencies=[Depends(verify_lan_and_auth)])
+def api_fetch_meta(movie_id: int):
+    try:
+        return fetch_tmdb_metadata_for_movie(movie_id)
+    except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/api/movies/{movie_id}/subtitles/search", dependencies=[Depends(verify_lan_and_auth)])
+def api_search_subs(movie_id: int):
+    settings = get_settings()
+    api_key = settings.get("opensubtitles_api_key", "").strip()
+    if not api_key:
+        raise HTTPException(400, "کلید OpenSubtitles API وارد نشده است.")
+    conn = get_conn()
+    movie = conn.execute("SELECT * FROM movies WHERE id=?", (movie_id,)).fetchone()
+    conn.close()
+    if not movie:
+        raise HTTPException(404, "Movie not found.")
+    roots = get_allowed_roots()
+    safe_vpath = movie["file_path"] if is_path_within_roots(movie["file_path"], roots) else None
+    results = search_persian_subtitles(movie["original_title"] or movie["title"], movie["year"], movie["imdb_id"], safe_vpath, api_key)
+    return {"results": results}
+
+
+@app.post("/api/movies/{movie_id}/subtitles/download", dependencies=[Depends(verify_lan_and_auth)])
+def api_download_sub(movie_id: int, payload: SubDownloadIn):
+    settings = get_settings()
+    api_key = settings.get("opensubtitles_api_key", "").strip()
+    if not api_key:
+        raise HTTPException(400, "کلید OpenSubtitles API وارد نشده است.")
+    conn = get_conn()
+    movie = conn.execute("SELECT * FROM movies WHERE id=?", (movie_id,)).fetchone()
+    if not movie:
+        conn.close()
+        raise HTTPException(404, "Movie not found.")
+    saved_path, saved_name = download_and_save_persian_subtitle(payload.file_id, movie["folder_path"], movie["video_file"], movie_id, api_key)
+    conn.execute("INSERT INTO subtitles (movie_id, file_path, file_name, language, encoding, source) VALUES (?, ?, ?, 'fa', 'utf-8', 'opensubtitles')", (movie_id, saved_path, saved_name))
+    conn.execute("UPDATE movies SET has_persian_sub=1 WHERE id=?", (movie_id,))
+    conn.commit()
+    conn.close()
+    return {"downloaded": True, "file_name": saved_name}
+
+
+@app.post("/api/subtitles/auto-download-missing", dependencies=[Depends(verify_lan_and_auth)])
+def api_auto_download_missing():
+    settings = get_settings()
+    api_key = settings.get("opensubtitles_api_key", "").strip()
+    if not api_key:
+        raise HTTPException(400, "کلید OpenSubtitles API وارد نشده است.")
+    conn = get_conn()
+    missing = conn.execute("SELECT * FROM movies WHERE has_persian_sub=0").fetchall()
+    conn.close()
+    roots = get_allowed_roots()
+    downloaded, failed = 0, 0
+    for m in missing:
+        try:
+            safe_vpath = m["file_path"] if is_path_within_roots(m["file_path"], roots) else None
+            hits = search_persian_subtitles(m["original_title"] or m["title"], m["year"], m["imdb_id"], safe_vpath, api_key)
+            if not hits:
+                continue
+            saved_path, saved_name = download_and_save_persian_subtitle(hits[0]["file_id"], m["folder_path"], m["video_file"], m["id"], api_key)
+            c2 = get_conn()
+            c2.execute("INSERT INTO subtitles (movie_id, file_path, file_name, language, encoding, source) VALUES (?, ?, ?, 'fa', 'utf-8', 'opensubtitles')", (m["id"], saved_path, saved_name))
+            c2.execute("UPDATE movies SET has_persian_sub=1 WHERE id=?", (m["id"],))
+            c2.commit()
+            c2.close()
+            downloaded += 1
+        except Exception:
+            failed += 1
+    return {"checked": len(missing), "downloaded": downloaded, "failed": failed}
+
+
+@app.get("/stream/{movie_id}", dependencies=[Depends(verify_lan_and_auth)])
+async def stream_video(movie_id: int, request: Request):
+    conn = get_conn()
+    movie = conn.execute("SELECT file_path FROM movies WHERE id=?", (movie_id,)).fetchone()
+    conn.close()
+    if not movie:
+        raise HTTPException(404, "Movie not found.")
+    file_path = movie["file_path"]
+    # Strict path traversal guard: never serve outside registered media roots!
+    if not is_path_within_roots(file_path, get_allowed_roots()):
+        raise HTTPException(403, "Access to this path is blocked.")
+    file_size = os.path.getsize(file_path)
+    mime_type = mimetypes.guess_type(file_path)[0] or "video/x-matroska"
+    range_header = request.headers.get("range")
+    if range_header:
+        m = RANGE_RE.match(range_header.strip())
+        if not m:
+            raise HTTPException(416, "Malformed Range header.")
+        start = int(m.group(1)) if m.group(1) else 0
+        end = int(m.group(2)) if m.group(2) else file_size - 1
+        if start < 0 or start >= file_size or end < start:
+            raise HTTPException(416, "Requested range not satisfiable.")
+        end = min(end, file_size - 1)
+        length = end - start + 1
+
+        def iter_range():
+            with open(file_path, "rb") as f:
+                f.seek(start)
+                rem = length
+                while rem > 0:
+                    chunk = f.read(min(1024 * 512, rem))
+                    if not chunk:
+                        break
+                    rem -= len(chunk)
+                    yield chunk
+
+        return StreamingResponse(
+            iter_range(), status_code=206, media_type=mime_type,
+            headers={"Content-Range": f"bytes {start}-{end}/{file_size}", "Accept-Ranges": "bytes", "Content-Length": str(length)},
+        )
+    return FileResponse(file_path, media_type=mime_type)
+
+
+@app.get("/subtitle/{subtitle_id}", response_class=PlainTextResponse, dependencies=[Depends(verify_lan_and_auth)])
+def serve_subtitle(subtitle_id: int):
+    conn = get_conn()
+    sub = conn.execute("SELECT * FROM subtitles WHERE id=?", (subtitle_id,)).fetchone()
+    conn.close()
+    if not sub or not is_path_within_roots(sub["file_path"], get_allowed_roots()):
+        raise HTTPException(404, "Subtitle file not available.")
+    if get_settings().get("auto_sub_encoding", "1") == "1":
+        return PlainTextResponse(read_subtitle_as_utf8(sub["file_path"]), media_type="text/plain; charset=utf-8")
+    return FileResponse(sub["file_path"], media_type="text/plain")
+
+
+@app.get("/poster/{movie_id}", dependencies=[Depends(verify_lan_and_auth)])
+def serve_poster(movie_id: int):
+    conn = get_conn()
+    m = conn.execute("SELECT poster_file FROM movies WHERE id=?", (movie_id,)).fetchone()
+    conn.close()
+    if not m or not m["poster_file"] or not is_path_within_roots(m["poster_file"], get_allowed_roots()):
+        raise HTTPException(404, "Poster not found.")
+    return FileResponse(m["poster_file"])
+
+
+@app.get("/api/settings", dependencies=[Depends(verify_lan_and_auth)])
+def api_get_settings():
+    s = get_settings()
+    # NEVER leak plaintext API keys or pairing token over /api/settings!
+    return {
+        "server_name": s.get("server_name", "PC-HOME"),
+        "port": s.get("port", "8096"),
+        "auto_sub_encoding": s.get("auto_sub_encoding", "1"),
+        "auto_download_persian_sub": s.get("auto_download_persian_sub", "1"),
+        "mdns_enabled": s.get("mdns_enabled", "1"),
+        "tmdb_api_key_masked": mask_secret(s.get("tmdb_api_key", "")),
+        "tmdb_configured": bool(s.get("tmdb_api_key", "")),
+        "opensubtitles_api_key_masked": mask_secret(s.get("opensubtitles_api_key", "")),
+        "opensubtitles_configured": bool(s.get("opensubtitles_api_key", "")),
+    }
+
+
+@app.post("/api/settings", dependencies=[Depends(verify_lan_and_auth)])
+def api_save_settings(payload: Dict[str, Any]):
+    update_settings(payload)
+    return api_get_settings()
+
+
+if __name__ == "__main__":
+    settings = get_settings()
+    port = int(settings.get("port", "8096"))
+    print(f"CineLAN Server v{APP_VERSION} running at http://{get_local_ip()}:{port}")
+    print(f"Admin Dashboard (Host PC only): http://127.0.0.1:{port}")
+    uvicorn.run(app, host="0.0.0.0", port=port)
