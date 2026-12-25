@@ -1,0 +1,97 @@
+name: Build & Release CineLAN
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository (SHA-1 & SHA-256 safe)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth=1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build Server EXE
+        working-directory: server
+        run: |
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --onedir --name CineLAN_Server --add-data "static;static" app.py
+
+      - name: Build Upgradeable Installer
+        shell: cmd
+        run: |
+          choco install innosetup -y --no-progress
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /OOutput CineLAN_Setup.iss
+
+      - name: Checksum Windows Installer
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash Output/CineLAN_Setup.exe -Algorithm SHA256).Hash
+          "$hash  CineLAN_Setup.exe" | Out-File -Encoding ascii Output/CineLAN_Setup.exe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CineLAN-Windows-Setup
+          path: Output/*
+
+  build-android-tv:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-1 & SHA-256 safe)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth=1 --branch "${GITHUB_REF_NAME}" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build Android TV APK
+        working-directory: android-tv
+        run: gradle assembleDebug --no-daemon -Pandroid.useAndroidX=true -Pandroid.nonTransitiveRClass=true
+
+      - name: Checksum APK
+        run: |
+          sha256sum android-tv/app/build/outputs/apk/debug/app-debug.apk > app-debug.apk.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CineLAN-Android-TV-APK
+          path: |
+            android-tv/app/build/outputs/apk/debug/app-debug.apk
+            app-debug.apk.sha256
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-android-tv]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/CineLAN-Windows-Setup/*
+            dist/CineLAN-Android-TV-APK/*
