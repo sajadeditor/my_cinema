@@ -2,7 +2,7 @@
 [Setup]
 AppId={{8C4E9F2A-7B31-4D56-9A2F-C1E8B7A6D410}
 AppName=CineLAN Server
-AppVersion=1.2.0
+AppVersion=1.2.1
 DefaultDirName={localappdata}\CineLAN\app
 UsePreviousAppDir=yes
 CloseApplications=yes

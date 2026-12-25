@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         Coil.setImageLoader(slimLoader)
 
         val prefs = getSharedPreferences("cinelan_prefs", Context.MODE_PRIVATE)
-        val savedUrl = prefs.getString("server_url", "http://192.168.1.105:8096") ?: "http://192.168.1.105:8096"
+        val savedUrl = prefs.getString("server_url", "http://192.168.1.4:8096") ?: "http://192.168.1.4:8096"
         val savedToken = prefs.getString("pairing_token", "") ?: ""
 
         setContent {
@@ -43,11 +43,25 @@ class MainActivity : ComponentActivity() {
                 mdns = MdnsDiscovery(this@MainActivity) { foundUrl ->
                     serverUrl = foundUrl
                     online = true
+                    prefs.edit().putString("server_url", foundUrl).apply()
                 }.also { it.start() }
                 onDispose { mdns?.stop() }
             }
 
-            CineLanTvApp(apiClient = client, serverOnline = online)
+            CineLanTvApp(
+                apiClient = client,
+                serverOnline = online,
+                onSaveConnection = { newUrl, newToken ->
+                    val cleanedUrl = newUrl.trim().trimEnd('/')
+                    val cleanedToken = newToken.trim()
+                    serverUrl = cleanedUrl
+                    pairingToken = cleanedToken
+                    prefs.edit()
+                        .putString("server_url", cleanedUrl)
+                        .putString("pairing_token", cleanedToken)
+                        .apply()
+                }
+            )
         }
     }
 }

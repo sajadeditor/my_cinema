@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Enforce HTTPS by default for external traffic; allow local .local mDNS hosts for home LAN streaming -->
-    <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">local</domain>
-    </domain-config>
+    <!-- Android XML cannot whitelist CIDR ranges like 192.168.x.x.
+         Permit local HTTP streaming to the paired home PC (protected by 256-bit Pairing Token)
+         while trusting system CAs for HTTPS. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

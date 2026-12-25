@@ -26,28 +26,49 @@ import com.cinelan.tv.player.ExternalPlayerLauncher
 import kotlinx.coroutines.launch
 
 @Composable
-fun CineLanTvApp(apiClient: ApiClient, serverOnline: Boolean) {
+fun CineLanTvApp(
+    apiClient: ApiClient,
+    serverOnline: Boolean,
+    onSaveConnection: (String, String) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var movies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
     var focused by remember { mutableStateOf<MovieItem?>(null) }
     var statusMsg by remember { mutableStateOf("در حال اتصال به سرور خانگی...") }
     var selectedPlayer by remember { mutableStateOf(ExternalPlayer.VLC) }
+    var showSettings by remember { mutableStateOf(false) }
+
+    var urlInput by remember(apiClient.baseUrl) { mutableStateOf(apiClient.baseUrl) }
+    var tokenInput by remember(apiClient.pairingToken) { mutableStateOf(apiClient.pairingToken) }
 
     fun reload() {
         scope.launch {
             try {
+                if (apiClient.pairingToken.isBlank()) {
+                    statusMsg = "لطفاً توکن جفت‌سازی را از داشبورد کامپیوتر (http://127.0.0.1:8096) در تنظیمات اتصال وارد کنید"
+                    showSettings = true
+                    return@launch
+                }
                 val list = apiClient.fetchMovies()
                 movies = list
                 if (focused == null && list.isNotEmpty()) focused = list.first()
                 statusMsg = if (list.isEmpty()) "کتالوگ خالی است — از پنل کامپیوتر اسکن کنید" else ""
-            } catch (_: Exception) {
-                statusMsg = "کامپیوتر خاموش یا در دسترس نیست (${apiClient.baseUrl})"
+            } catch (e: Exception) {
+                val msg = e.message ?: ""
+                statusMsg = when {
+                    msg.contains("HTTP 401") -> {
+                        showSettings = true
+                        "توکن جفت‌سازی نامعتبر است — از داشبورد کامپیوتر کپی و در تنظیمات وارد کنید"
+                    }
+                    msg.contains("HTTP 403") -> "دسترسی فقط از شبکه خانگی مجاز است (HTTP 403)"
+                    else -> "خطا در اتصال به سرور (${apiClient.baseUrl}): $msg"
+                }
             }
         }
     }
 
-    LaunchedEffect(apiClient.baseUrl) { reload() }
+    LaunchedEffect(apiClient.baseUrl, apiClient.pairingToken) { reload() }
 
     Box(modifier = Modifier.fillMaxSize().background(CineLanColors.Obsidian)) {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 22.dp)) {
@@ -57,7 +78,26 @@ fun CineLanTvApp(apiClient: ApiClient, serverOnline: Boolean) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("CineLAN TV", color = CineLanColors.Crystal, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("CineLAN TV", color = CineLanColors.Crystal, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    OutlinedButton(
+                        onClick = { showSettings = true },
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("تنظیمات اتصال", color = CineLanColors.Gold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { reload() },
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("تلاش مجدد", color = CineLanColors.Crystal, fontSize = 12.sp)
+                    }
+                }
                 Text(
                     text = if (serverOnline) "● متصل به PC-HOME" else "● حالت آفلاین",
                     color = if (serverOnline) CineLanColors.Online else CineLanColors.PcDown,
@@ -85,9 +125,9 @@ fun CineLanTvApp(apiClient: ApiClient, serverOnline: Boolean) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = {
-                                val videoUrl = "${apiClient.baseUrl}/stream/${m.id}"
+                                val videoUrl = apiClient.signedMediaUrl("/stream/${m.id}")
                                 val faSub = m.subtitles.firstOrNull { it.language == "fa" } ?: m.subtitles.firstOrNull()
-                                val subUrl = faSub?.let { "${apiClient.baseUrl}/subtitle/${it.id}" }
+                                val subUrl = faSub?.let { apiClient.signedMediaUrl("/subtitle/${it.id}") }
                                 ExternalPlayerLauncher.play(context, videoUrl, subUrl, m.title, selectedPlayer)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CineLanColors.Crystal, contentColor = CineLanColors.Obsidian),
@@ -121,7 +161,7 @@ fun CineLanTvApp(apiClient: ApiClient, serverOnline: Boolean) {
 
             Spacer(Modifier.weight(1f))
 
-            if (statusMsg.isNotBlank()) {
+            if (statusMsg.isNotBlank() && focused != null) {
                 Text(statusMsg, color = CineLanColors.Gold, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
             }
@@ -140,7 +180,7 @@ fun CineLanTvApp(apiClient: ApiClient, serverOnline: Boolean) {
                             .clickable { focused = m }
                     ) {
                         AsyncImage(
-                            model = "${apiClient.baseUrl}/poster/${m.id}",
+                            model = apiClient.signedMediaUrl("/poster/${m.id}"),
                             contentDescription = m.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -157,6 +197,47 @@ fun CineLanTvApp(apiClient: ApiClient, serverOnline: Boolean) {
                     }
                 }
             }
+        }
+
+        if (showSettings) {
+            AlertDialog(
+                onDismissRequest = { showSettings = false },
+                containerColor = Color(0xFF14171F),
+                titleContentColor = CineLanColors.Crystal,
+                textContentColor = CineLanColors.Muted,
+                title = { Text("تنظیمات اتصال به کامپیوتر") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "آدرس سرور و توکن جفت‌سازی را از داشبورد کامپیوتر (http://127.0.0.1:8096) وارد کنید:",
+                            fontSize = 12.sp
+                        )
+                        OutlinedTextField(
+                            value = urlInput,
+                            onValueChange = { urlInput = it },
+                            label = { Text("آدرس سرور") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = tokenInput,
+                            onValueChange = { tokenInput = it },
+                            label = { Text("توکن جفت‌سازی (Pairing Token)") },
+                            singleLine = true
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onSaveConnection(urlInput, tokenInput)
+                            showSettings = false
+                        }
+                    ) { Text("ذخیره و اتصال") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSettings = false }) { Text("بستن") }
+                }
+            )
         }
     }
 }
