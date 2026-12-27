@@ -3,167 +3,301 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Movie Studio v2.1.0 — پنل مدیریت</title>
+  <title>My Movie Studio v3.0.0 — پنل مدیریت</title>
   <link rel="icon" type="image/png" href="/icon.png" />
   <style>
     :root {
-      --bg: #06070b;
-      --surface: rgba(255, 255, 255, 0.04);
-      --border: rgba(255, 255, 255, 0.09);
+      --obsidian: #050608;
+      --window: #0b0d12;
+      --topbar: #101219;
+      --surface: rgba(255,255,255,0.03);
+      --border: rgba(255,255,255,0.08);
       --gold: #f4c15d;
-      --gold-soft: rgba(244, 193, 93, 0.14);
       --green: #34d399;
+      --sky: #7dd3fc;
       --red: #f87171;
-      --muted: #94a3b8;
-      --text: #f8fafc;
+      --muted: #9aa3b2;
+      --text: #f8f9fb;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+      margin: 0; min-height: 100vh;
+      font-family: "Vazirmatn", "IRANSansX", "Segoe UI", Tahoma, sans-serif;
       background:
-        radial-gradient(circle at 82% 8%, rgba(244,193,93,0.12), transparent 36%),
-        radial-gradient(circle at 12% 90%, rgba(52,211,153,0.06), transparent 32%),
-        var(--bg);
+        radial-gradient(circle at 85% 5%, rgba(244,193,93,0.10), transparent 34%),
+        var(--obsidian);
       color: var(--text);
     }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
-    .topbar {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
-      background: rgba(255,255,255,0.035);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(16px);
-      border-radius: 22px;
-      padding: 16px 22px;
-      margin-bottom: 22px;
+    .shell { max-width: 1320px; margin: 18px auto; padding: 0 16px 40px; }
+    .window {
+      border-radius: 24px; border: 1px solid rgba(255,255,255,0.1);
+      background: var(--window); box-shadow: 0 32px 80px rgba(0,0,0,0.72);
+      overflow: hidden;
     }
-    .brand { display: flex; align-items: center; gap: 14px; }
-    .brand img { width: 46px; height: 46px; border-radius: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
-    .brand h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.2px; }
-    .ver { color: var(--gold); font-size: 12px; font-weight: 700; margin-right: 6px; }
-    #addr { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
-    .kpi {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px 20px;
+    .win-bar {
+      padding: 12px 20px; background: var(--topbar);
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
     }
-    .kpi span { color: var(--muted); font-size: 12px; }
-    .kpi b { display: block; font-size: 30px; margin-top: 6px; font-weight: 800; }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 22px;
-      margin-bottom: 18px;
-    }
-    .card.pair-alert {
-      border-color: rgba(244, 193, 93, 0.7);
-      background: linear-gradient(135deg, rgba(244,193,93,0.16), rgba(244,193,93,0.05));
-      box-shadow: 0 12px 32px rgba(244,193,93,0.12);
-    }
-    .card h3 { margin: 0 0 8px; font-size: 16px; }
-    button {
-      cursor: pointer; border: none; border-radius: 999px;
-      padding: 10px 20px; font-weight: 700; font-family: inherit; font-size: 13px;
-      transition: transform 0.12s ease, opacity 0.12s ease;
-    }
-    button:hover { transform: translateY(-1px); opacity: 0.94; }
-    .btn-w { background: #ffffff; color: #080a0f; }
-    .btn-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(244,193,93,0.45); }
-    .btn-approve { background: var(--gold); color: #080a0f; padding: 11px 24px; }
-    .btn-del { background: rgba(248,113,113,0.12); color: var(--red); border: 1px solid rgba(248,113,113,0.3); padding: 6px 14px; font-size: 12px; }
-    input, select {
-      background: #0d1018; color: #fff;
-      border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 12px; padding: 10px 14px; font-family: inherit; font-size: 13px;
-    }
-    input:focus, select:focus { outline: none; border-color: var(--gold); }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .item {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px;
-    }
-    .item:last-child { border-bottom: none; }
-    .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-    .code-badge {
-      display: inline-block; font-size: 32px; font-weight: 900; letter-spacing: 8px;
-      color: var(--gold); background: rgba(0,0,0,0.35);
-      border: 1px solid rgba(244,193,93,0.4); border-radius: 14px;
-      padding: 8px 20px; margin: 10px 0 6px;
-    }
-    .muted { color: var(--muted); font-size: 12px; }
+    .dots { display: flex; align-items: center; gap: 7px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+    .win-body { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
     .pill-status {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      font-size: 11px; padding: 5px 12px; border-radius: 999px;
       background: rgba(52,211,153,0.12); color: var(--green);
+      border: 1px solid rgba(52,211,153,0.28);
     }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .kpi { padding: 16px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    .kpi .val { font-size: 26px; font-weight: 900; margin-top: 4px; }
+    .grid-main { display: grid; grid-template-columns: 7fr 5fr; gap: 18px; }
+    @media (max-width: 960px) { .grid-main { grid-template-columns: 1fr; } }
+    .card { padding: 20px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
+    .card.pair-alert {
+      border-color: rgba(244,193,93,0.75);
+      background: linear-gradient(135deg, rgba(244,193,93,0.18), rgba(244,193,93,0.05));
+    }
+    .card h2 { margin: 0 0 4px; font-size: 14px; font-weight: 800; }
+    .muted { color: var(--muted); font-size: 11.5px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .between { justify-content: space-between; }
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .list-item:last-child { border-bottom: none; }
+    button {
+      cursor: pointer; border: none; border-radius: 999px; font-family: inherit;
+      font-size: 12px; font-weight: 700; padding: 8px 16px; transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-w { background: #fff; color: #080a0f; }
+    .btn-gold { background: rgba(244,193,93,0.16); color: var(--gold); border: 1px solid rgba(244,193,93,0.35); }
+    .btn-gold-solid { background: var(--gold); color: #080a0f; }
+    .btn-glass { background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.12); }
+    .btn-del { background: rgba(248,113,113,0.14); color: var(--red); border: 1px solid rgba(248,113,113,0.28); padding: 5px 12px; font-size: 11px; }
+    input, select, textarea {
+      background: #12151e; color: #fff; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px; padding: 8px 12px; font-family: inherit; font-size: 12px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); }
+    .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, Consolas, monospace; }
+    .toggle {
+      width: 40px; height: 22px; border-radius: 999px; background: rgba(255,255,255,0.16);
+      position: relative; cursor: pointer; flex-shrink: 0; border: none; padding: 0;
+    }
+    .toggle.on { background: var(--green); }
+    .toggle::after {
+      content: ""; position: absolute; top: 3px; right: 3px; width: 16px; height: 16px;
+      border-radius: 50%; background: #0a0c10; transition: transform 0.18s ease;
+    }
+    .toggle.on::after { transform: translateX(-18px); }
+    .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+    .tile {
+      position: relative; border-radius: 14px; overflow: hidden; background: #11141d;
+      border: 1px solid rgba(255,255,255,0.08); cursor: pointer; transition: transform 0.18s, border-color 0.18s;
+      aspect-ratio: 16/9;
+    }
+    .tile:hover { transform: scale(1.03); border-color: rgba(255,255,255,0.7); }
+    .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tile.offline img { filter: grayscale(85%) brightness(0.42); }
+    .tile-badge {
+      position: absolute; top: 8px; right: 8px; font-size: 9.5px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; background: rgba(5,6,8,0.78); border: 1px solid rgba(255,255,255,0.14);
+    }
+    .tile-foot {
+      position: absolute; inset: auto 0 0 0; padding: 8px 10px;
+      background: linear-gradient(transparent, rgba(5,6,8,0.92));
+    }
+    .tile-foot b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chip {
+      padding: 5px 12px; border-radius: 999px; font-size: 11px;
+      background: rgba(255,255,255,0.06); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.09);
+      cursor: pointer;
+    }
+    .chip.active { background: #fff; color: #080a0f; border-color: #fff; font-weight: 700; }
+    .chip.gold-on { background: rgba(244,193,93,0.22); color: var(--gold); border-color: rgba(244,193,93,0.6); }
+    .code-badge {
+      display: inline-block; font-size: 30px; font-weight: 900; letter-spacing: 8px;
+      color: var(--gold); background: rgba(0,0,0,0.4); border: 1px solid rgba(244,193,93,0.45);
+      border-radius: 12px; padding: 6px 18px; margin: 8px 0;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.78); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 720px; max-height: 92vh; overflow-y: auto;
+      background: #0c0e14; border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 22px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
     .toast {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      background: #171c28; color: #fff; border: 1px solid rgba(255,255,255,0.18);
-      padding: 11px 22px; border-radius: 999px; display: none; font-size: 13px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 99;
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      background: #171c28; border: 1px solid rgba(255,255,255,0.18); color: #fff;
+      padding: 10px 22px; border-radius: 999px; font-size: 12.5px; display: none; z-index: 99;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="topbar">
-      <div class="brand">
-        <img src="/icon.png" alt="My Movie" />
-        <div>
-          <h1>My Movie Studio <span class="ver">v2.1.0</span></h1>
-          <p id="addr">در حال دریافت وضعیت سرور...</p>
+  <div class="shell">
+    <div class="window">
+      <!-- macOS-style Minimal Window Bar -->
+      <div class="win-bar">
+        <div class="row">
+          <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          <img src="/icon.png" alt="My Movie" style="width:26px;height:26px;border-radius:7px;margin-right:6px;" />
+          <b style="font-size:13px;">My Movie Server</b>
+          <span class="muted ltr" style="background:rgba(255,255,255,0.06);padding:2px 8px;border-radius:999px;">v3.0</span>
+        </div>
+        <div class="row">
+          <span id="status-pill" class="pill-status">● آنلاین</span>
+          <button class="btn-glass" id="btn-auto-sub">دانلود زیرنویس فارسی</button>
+          <button class="btn-w" id="btn-scan">اسکن مجدد</button>
         </div>
       </div>
-      <div class="row">
-        <span class="pill-status">● سرور فعال</span>
-        <button class="btn-gold" id="btn-auto-sub">دانلود خودکار زیرنویس فارسی</button>
-        <button class="btn-w" id="btn-scan">اسکن مجدد پوشه‌ها</button>
+
+      <div class="win-body">
+        <!-- Live 6-Digit Pairing Request Banner -->
+        <div id="pair-requests-wrap"></div>
+
+        <!-- Crisp KPI Strip -->
+        <div class="kpis">
+          <div class="kpi"><div class="lbl">کل فیلم‌های ایندکس‌شده</div><div class="val" id="k-movies">0</div></div>
+          <div class="kpi"><div class="lbl">زیرنویس‌های هم‌پوشه</div><div class="val" id="k-subs" style="color:var(--gold);">0</div></div>
+          <div class="kpi"><div class="lbl">کش پوستر و دیتابیس (PC)</div><div class="val" id="k-cache" style="color:var(--sky);">0 MB</div></div>
+          <div class="kpi"><div class="lbl">مصرف فضا روی Android TV</div><div class="val" style="color:var(--green);">≤ ۲۰ MB</div></div>
+        </div>
+
+        <!-- Main Split: Sources Table + Metadata Engine & Switches -->
+        <div class="grid-main">
+          <div class="card">
+            <div class="row between" style="margin-bottom:10px;">
+              <div>
+                <h2>پوشه‌های کامپیوتر و کاتالوگ هاردهای اکسترنال</h2>
+                <div class="muted">اسکن خودکار پوشه‌های جداگانه فیلم و زیرنویس هم‌پوشه</div>
+              </div>
+              <span class="muted" id="missing-badge"></span>
+            </div>
+            <div id="sources-list"></div>
+            <div class="row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+              <input id="src-name" placeholder="نام منبع (مثلاً هارد آرشیو)" style="flex:1;min-width:140px;" />
+              <input id="src-path" class="ltr" placeholder="D:\Movies" style="flex:2;min-width:180px;" />
+              <select id="src-type">
+                <option value="pc">پوشه کامپیوتر</option>
+                <option value="hdd">هارد اکسترنال</option>
+              </select>
+              <button class="btn-glass" id="btn-add-src">افزودن منبع</button>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="card">
+              <h2 style="color:var(--gold);">✨ موتور هوشمند متادیتا (TMDb)</h2>
+              <p class="muted" style="line-height:1.7;">نام پوشه‌ها پاکسازی و پوستر، امتیاز، ژانر و خلاصه داستان یک‌بار روی سرور کامپیوتر دانلود و کش می‌شوند.</p>
+              <button class="btn-gold" id="btn-fetch-all" style="width:100%;margin-bottom:10px;">به‌روزرسانی آنلاین مشخصات همه فیلم‌ها</button>
+              <div class="row">
+                <input id="set-tmdb" class="ltr" type="password" placeholder="TMDb API Key" style="flex:1;min-width:120px;" />
+                <input id="set-os" class="ltr" type="password" placeholder="OpenSubtitles Key" style="flex:1;min-width:120px;" />
+                <button class="btn-w" id="btn-save-keys">ذخیره</button>
+              </div>
+              <div id="key-status" class="muted" style="margin-top:6px;"></div>
+            </div>
+
+            <div class="card">
+              <div class="list-item">
+                <div><div style="font-size:12.5px;font-weight:700;">تبدیل زیرنویس فارسی</div><div class="muted">تبدیل خودکار Windows-1256 به UTF-8</div></div>
+                <button class="toggle" id="tog-enc"></button>
+              </div>
+              <div class="list-item">
+                <div><div style="font-size:12.5px;font-weight:700;">کشف خودکار در شبکه (mDNS)</div><div class="muted">اتصال خودکار بدون نیاز به تایپ IP</div></div>
+                <button class="toggle" id="tog-mdns"></button>
+              </div>
+              <div class="list-item">
+                <div><div style="font-size:12.5px;font-weight:700;">دانلود خودکار زیرنویس فارسی</div><div class="muted">پیدا کردن هوشمند زیرنویس فیلم‌های بدون فارسی</div></div>
+                <button class="toggle" id="tog-autosub"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collections & Pairing Strip -->
+        <div class="grid-main">
+          <div class="card">
+            <div class="row between" style="margin-bottom:8px;">
+              <h2>کالکشن‌های دلخواه (همگام با اندروید تی‌وی)</h2>
+            </div>
+            <div id="collections-chips" class="row" style="margin-bottom:10px;"></div>
+            <div class="row">
+              <input id="col-name" placeholder="نام کالکشن جدید..." style="flex:1;" />
+              <button class="btn-w" id="btn-add-col">ساخت کالکشن</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>توکن دستی جفت‌سازی (پیشرفته)</h2>
+            <div class="muted" style="margin-bottom:8px;">برای حالت معمولی از کد تایید ۶ رقمی در اپ تلویزیون استفاده کنید.</div>
+            <div class="row">
+              <input id="pair-token" class="ltr" readonly style="flex:1;" />
+              <button class="btn-gold" id="btn-copy-token">کپی</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full Unified Movie Library on PC -->
+        <div class="card">
+          <div class="row between">
+            <div>
+              <h2>کتابخانه یکپارچه و ویرایش فیلم‌ها</h2>
+              <div class="muted">برای ویرایش مشخصات، جستجوی TMDb، مدیریت کالکشن یا زیرنویس فارسی روی هر فیلم کلیک کنید.</div>
+            </div>
+            <input id="search-input" placeholder="جستجوی فیلم..." style="width:220px;" />
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <span class="chip active" data-filter="all">همه</span>
+            <span class="chip" data-filter="fav">مورد علاقه</span>
+            <span class="chip" data-filter="later">برای روزهای بعد</span>
+            <span class="chip" data-filter="watched">دیده‌شده</span>
+            <span class="chip" data-filter="nosub">بدون زیرنویس فارسی</span>
+          </div>
+          <div id="movie-grid" class="movie-grid"></div>
+        </div>
       </div>
     </div>
+  </div>
 
-    <div id="pair-requests-wrap"></div>
-
-    <div class="kpis">
-      <div class="kpi"><span>کل فیلم‌ها</span><b id="k-movies">0</b></div>
-      <div class="kpi"><span>بدون زیرنویس فارسی</span><b id="k-missing" style="color:var(--gold);">0</b></div>
-      <div class="kpi"><span>کل زیرنویس‌ها</span><b id="k-subs">0</b></div>
-      <div class="kpi"><span>کش پوستر روی PC</span><b id="k-cache">0 MB</b></div>
-    </div>
-
-    <div class="card">
-      <h3>جفت‌سازی امن تلویزیون</h3>
-      <p class="muted" style="margin-top:0;">در اپ اندروید تی‌وی روی «ارسال کد تایید» بزنید تا کد ۶ رقمی همین بالا نمایش داده شود و با یک کلیک تایید گردد. توکن دستی فقط برای حالت پیشرفته:</p>
-      <div class="row">
-        <input id="pair-token" class="ltr" readonly style="flex:1; min-width:260px;" />
-        <button class="btn-gold" id="btn-copy-token">کپی توکن</button>
+  <!-- Detail & Edit Modal -->
+  <div class="modal-bg" id="detail-modal">
+    <div class="modal">
+      <div class="row between">
+        <b id="m-head" style="font-size:16px;">ویرایش مشخصات فیلم</b>
+        <button class="btn-glass" id="m-close">بستن</button>
       </div>
-    </div>
-
-    <div class="card">
-      <h3>پوشه‌های کامپیوتر و هارد اکسترنال</h3>
-      <div id="sources"></div>
-      <div class="row" style="margin-top:14px;">
-        <input id="src-name" placeholder="نام نمایشی (مثلاً فیلم‌های درایو D)" style="flex:1; min-width:160px;" />
-        <input id="src-path" class="ltr" placeholder="D:\Movies" style="flex:2; min-width:220px;" />
-        <select id="src-type">
-          <option value="pc">کامپیوتر</option>
-          <option value="hdd">هارد اکسترنال متصل به PC</option>
-        </select>
-        <button class="btn-w" id="btn-add-src">افزودن مسیر</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>تنظیمات API (پوستر و زیرنویس فارسی)</h3>
-      <p id="key-status" class="muted" style="margin-top:0;">در حال بررسی کلیدها...</p>
       <div class="row">
-        <input id="set-tmdb" class="ltr" type="password" placeholder="TMDb API Key جدید" style="flex:1; min-width:200px;" />
-        <input id="set-os" class="ltr" type="password" placeholder="OpenSubtitles API Key جدید" style="flex:1; min-width:200px;" />
-        <button class="btn-w" id="btn-save-set">ذخیره کلیدها</button>
+        <button class="chip" id="m-fav">❤ مورد علاقه</button>
+        <button class="chip" id="m-later">🔖 برای روزهای بعد</button>
+        <button class="chip" id="m-watched">✓ دیده‌شده</button>
+        <button class="btn-gold" id="m-tmdb" style="margin-right:auto;">✨ جستجوی هوشمند TMDb</button>
+        <button class="btn-glass" id="m-sub-dl">دانلود زیرنویس فارسی</button>
+      </div>
+      <div class="grid-2">
+        <input id="m-title" placeholder="عنوان فارسی" />
+        <input id="m-en" class="ltr" placeholder="عنوان انگلیسی" />
+        <input id="m-year" type="number" placeholder="سال تولید" />
+        <input id="m-rating" placeholder="امتیاز" />
+      </div>
+      <input id="m-genres" placeholder="ژانرها (با ویرگول جدا کنید)" />
+      <textarea id="m-overview" rows="3" placeholder="خلاصه داستان..."></textarea>
+      <div>
+        <div class="muted" style="margin-bottom:6px;">عضویت در کالکشن‌ها:</div>
+        <div id="m-col-toggles" class="row"></div>
+      </div>
+      <div class="muted" id="m-storage"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn-w" id="m-save">ذخیره تغییرات</button>
       </div>
     </div>
   </div>
@@ -171,73 +305,199 @@
   <div class="toast" id="toast"></div>
 
   <script>
+    let ALL_MOVIES = [];
+    let ALL_COLLECTIONS = [];
+    let CURRENT_FILTER = 'all';
+    let EDIT_MOVIE = null;
+    let SETTINGS = {};
+
     function toast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
       el.style.display = 'block';
-      clearTimeout(window.__t);
-      window.__t = setTimeout(() => { el.style.display = 'none'; }, 3200);
+      clearTimeout(window.__tt);
+      window.__tt = setTimeout(() => { el.style.display = 'none'; }, 3000);
+    }
+
+    function clearEl(el) {
+      while (el.firstChild) el.removeChild(el.firstChild);
     }
 
     function renderSources(list) {
-      const box = document.getElementById('sources');
-      while (box.firstChild) box.removeChild(box.firstChild);
-      if (!list || !list.length) {
-        const empty = document.createElement('p');
-        empty.className = 'muted';
-        empty.textContent = 'هنوز پوشه‌ای اضافه نشده است.';
-        box.appendChild(empty);
+      const box = document.getElementById('sources-list');
+      clearEl(box);
+      if (!list.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = 'هنوز پوشه‌ای اضافه نشده است.';
+        box.appendChild(p);
         return;
       }
       for (const s of list) {
-        const item = document.createElement('div');
-        item.className = 'item';
-
+        const row = document.createElement('div');
+        row.className = 'list-item';
         const left = document.createElement('div');
-        const title = document.createElement('b');
-        title.textContent = s.name;
-        const badge = document.createElement('span');
-        badge.className = 'muted';
-        badge.style.marginRight = '8px';
-        badge.textContent = s.source_type === 'hdd' ? 'هارد اکسترنال' : 'کامپیوتر';
+        const b = document.createElement('b');
+        b.style.fontSize = '12.5px';
+        b.textContent = s.name + ' ';
+        const tag = document.createElement('span');
+        tag.className = 'muted';
+        tag.textContent = s.source_type === 'hdd' ? '• هارد اکسترنال' : '• کامپیوتر';
         const path = document.createElement('div');
         path.className = 'ltr muted';
         path.textContent = s.path;
-        left.append(title, badge, path);
+        left.append(b, tag, path);
 
-        const delBtn = document.createElement('button');
-        delBtn.className = 'btn-del';
-        delBtn.textContent = 'حذف';
-        delBtn.addEventListener('click', async () => {
+        const del = document.createElement('button');
+        del.className = 'btn-del';
+        del.textContent = 'حذف';
+        del.addEventListener('click', async () => {
           await fetch('/api/sources/' + encodeURIComponent(s.id), { method: 'DELETE' });
-          toast('مسیر حذف شد');
+          toast('منبع حذف شد');
           loadAll();
         });
-
-        item.append(left, delBtn);
-        box.appendChild(item);
+        row.append(left, del);
+        box.appendChild(row);
       }
+    }
+
+    function renderCollections() {
+      const box = document.getElementById('collections-chips');
+      clearEl(box);
+      if (!ALL_COLLECTIONS.length) {
+        const m = document.createElement('span');
+        m.className = 'muted';
+        m.textContent = 'هنوز کالکشنی ساخته نشده است.';
+        box.appendChild(m);
+        return;
+      }
+      for (const c of ALL_COLLECTIONS) {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = c.name + ' (' + (c.movie_count || 0) + ') ×';
+        chip.title = 'برای حذف کلیک کنید';
+        chip.addEventListener('click', async () => {
+          await fetch('/api/collections/' + encodeURIComponent(c.id), { method: 'DELETE' });
+          toast('کالکشن حذف شد');
+          loadAll();
+        });
+        box.appendChild(chip);
+      }
+    }
+
+    function renderMovies() {
+      const grid = document.getElementById('movie-grid');
+      clearEl(grid);
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const filtered = ALL_MOVIES.filter(m => {
+        if (CURRENT_FILTER === 'fav' && !m.favorite) return false;
+        if (CURRENT_FILTER === 'later' && !m.watch_later) return false;
+        if (CURRENT_FILTER === 'watched' && !m.watched) return false;
+        if (CURRENT_FILTER === 'nosub' && m.has_persian_sub) return false;
+        if (q && !(String(m.title).toLowerCase().includes(q) || String(m.original_title || '').toLowerCase().includes(q))) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = 'فیلمی مطابق این فیلتر پیدا نشد.';
+        grid.appendChild(p);
+        return;
+      }
+      for (const m of filtered) {
+        const tile = document.createElement('div');
+        tile.className = 'tile' + (m.available ? '' : ' offline');
+        const img = document.createElement('img');
+        img.src = '/poster/' + m.id;
+        img.alt = m.title;
+        img.loading = 'lazy';
+        img.onerror = () => { img.style.display = 'none'; };
+
+        const badge = document.createElement('span');
+        badge.className = 'tile-badge';
+        badge.style.color = m.available ? '#34d399' : '#f87171';
+        badge.textContent = (m.source_name || 'PC') + (m.available ? ' • آنلاین' : ' • آفلاین');
+
+        const foot = document.createElement('div');
+        foot.className = 'tile-foot';
+        const title = document.createElement('b');
+        title.textContent = m.title;
+        const meta = document.createElement('span');
+        meta.className = 'muted';
+        meta.textContent = (m.year || '') + (m.quality ? ' • ' + m.quality : '') + (m.has_persian_sub ? ' • زیرنویس فا' : '');
+        foot.append(title, meta);
+
+        tile.append(img, badge, foot);
+        tile.addEventListener('click', () => openMovieModal(m));
+        grid.appendChild(tile);
+      }
+    }
+
+    function openMovieModal(m) {
+      EDIT_MOVIE = m;
+      document.getElementById('m-head').textContent = m.title;
+      document.getElementById('m-title').value = m.title || '';
+      document.getElementById('m-en').value = m.original_title || '';
+      document.getElementById('m-year').value = m.year || '';
+      document.getElementById('m-rating').value = m.rating || '';
+      document.getElementById('m-genres').value = m.genres || '';
+      document.getElementById('m-overview').value = m.overview || '';
+      document.getElementById('m-storage').textContent = 'محل ذخیره: ' + (m.source_name || 'PC') + ' — ' + (m.file_path || '');
+      document.getElementById('m-fav').className = 'chip' + (m.favorite ? ' gold-on' : '');
+      document.getElementById('m-later').className = 'chip' + (m.watch_later ? ' gold-on' : '');
+      document.getElementById('m-watched').className = 'chip' + (m.watched ? ' gold-on' : '');
+
+      const cbox = document.getElementById('m-col-toggles');
+      clearEl(cbox);
+      const ids = new Set(m.collection_ids || []);
+      for (const c of ALL_COLLECTIONS) {
+        const btn = document.createElement('span');
+        btn.className = 'chip' + (ids.has(c.id) ? ' gold-on' : '');
+        btn.textContent = (ids.has(c.id) ? '✓ ' : '+ ') + c.name;
+        btn.addEventListener('click', async () => {
+          const method = ids.has(c.id) ? 'DELETE' : 'POST';
+          await fetch('/api/movies/' + m.id + '/collections/' + c.id, { method });
+          if (ids.has(c.id)) ids.delete(c.id); else ids.add(c.id);
+          m.collection_ids = Array.from(ids);
+          openMovieModal(m);
+          loadAll();
+        });
+        cbox.appendChild(btn);
+      }
+      document.getElementById('detail-modal').classList.add('open');
+    }
+
+    function applyToggle(id, val) {
+      const el = document.getElementById(id);
+      if (val === '1' || val === true) el.classList.add('on');
+      else el.classList.remove('on');
     }
 
     async function loadAll() {
       try {
         const st = await (await fetch('/api/status')).json();
-        document.getElementById('addr').textContent = 'آدرس شبکه داخلی: http://' + st.ip + ':' + st.port + ' • نسخه ' + st.version;
+        document.getElementById('status-pill').textContent = '● آنلاین • ' + st.ip + ':' + st.port;
         document.getElementById('k-movies').textContent = st.movies_count;
-        document.getElementById('k-missing').textContent = st.missing_persian_sub_count;
         document.getElementById('k-subs').textContent = st.subtitles_count;
         document.getElementById('k-cache').textContent = st.poster_cache_mb + ' MB';
+        document.getElementById('missing-badge').textContent = st.missing_persian_sub_count + ' فیلم بدون زیرنویس فارسی';
 
         const pt = await (await fetch('/api/pairing-token')).json();
         document.getElementById('pair-token').value = pt.pairing_token || '';
 
-        const srcs = await (await fetch('/api/sources')).json();
-        renderSources(srcs);
-
-        const sets = await (await fetch('/api/settings')).json();
+        SETTINGS = await (await fetch('/api/settings')).json();
+        applyToggle('tog-enc', SETTINGS.auto_sub_encoding);
+        applyToggle('tog-mdns', SETTINGS.mdns_enabled);
+        applyToggle('tog-autosub', SETTINGS.auto_download_persian_sub);
         document.getElementById('key-status').textContent =
-          'TMDb: ' + (sets.tmdb_configured ? sets.tmdb_api_key_masked : 'ثبت نشده') +
-          '  |  OpenSubtitles: ' + (sets.opensubtitles_configured ? sets.opensubtitles_api_key_masked : 'ثبت نشده');
+          'TMDb: ' + (SETTINGS.tmdb_configured ? SETTINGS.tmdb_api_key_masked : 'ثبت نشده') +
+          ' | OpenSubtitles: ' + (SETTINGS.opensubtitles_configured ? SETTINGS.opensubtitles_api_key_masked : 'ثبت نشده');
+
+        renderSources(await (await fetch('/api/sources')).json());
+        ALL_COLLECTIONS = await (await fetch('/api/collections')).json();
+        renderCollections();
+        ALL_MOVIES = await (await fetch('/api/movies')).json();
+        renderMovies();
       } catch (_e) {
         toast('خطا در دریافت اطلاعات از سرور');
       }
@@ -249,102 +509,92 @@
         if (!res.ok) return;
         const data = await res.json();
         const wrap = document.getElementById('pair-requests-wrap');
-        if (!wrap) return;
-        while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
-
+        clearEl(wrap);
         for (const req of (data.requests || [])) {
           const card = document.createElement('div');
           card.className = 'card pair-alert';
-
           const row = document.createElement('div');
-          row.className = 'row';
-          row.style.justifyContent = 'space-between';
-
+          row.className = 'row between';
           const info = document.createElement('div');
-          const heading = document.createElement('div');
-          heading.style.fontWeight = '800';
-          heading.style.color = '#f4c15d';
-          heading.textContent = 'درخواست اتصال از ' + req.device_name + ' (' + req.client_ip + ')';
-
-          const codeEl = document.createElement('div');
-          codeEl.className = 'ltr code-badge';
-          codeEl.textContent = String(req.code).slice(0, 3) + ' ' + String(req.code).slice(3);
-
+          const h = document.createElement('div');
+          h.style.color = '#f4c15d';
+          h.style.fontWeight = '800';
+          h.textContent = 'درخواست اتصال از ' + req.device_name + ' (' + req.client_ip + ')';
+          const code = document.createElement('div');
+          code.className = 'ltr code-badge';
+          code.textContent = String(req.code).slice(0,3) + ' ' + String(req.code).slice(3);
           const hint = document.createElement('div');
           hint.className = 'muted';
           hint.style.color = '#e2e8f0';
-          hint.textContent = 'اگر این کد ۶ رقمی با کد نمایش‌داده‌شده روی تلویزیون یکسان است، تایید کنید.';
-
-          info.append(heading, codeEl, hint);
-
-          const actions = document.createElement('div');
-          actions.className = 'row';
-
-          const btnOk = document.createElement('button');
-          btnOk.className = 'btn-approve';
-          btnOk.textContent = 'تایید و ارسال توکن';
-          btnOk.addEventListener('click', async () => {
+          hint.textContent = 'اگر این کد با کد نمایش‌داده‌شده روی تلویزیون یکسان است تایید کنید.';
+          info.append(h, code, hint);
+          const acts = document.createElement('div');
+          acts.className = 'row';
+          const ok = document.createElement('button');
+          ok.className = 'btn-gold-solid';
+          ok.textContent = 'تایید و ارسال توکن';
+          ok.addEventListener('click', async () => {
             await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/approve', { method: 'POST' });
-            toast('دستگاه تایید شد و توکن به‌صورت خودکار ارسال گردید');
+            toast('تایید شد و توکن برای تلویزیون ارسال گردید');
             pollPairingRequests();
           });
-
-          const btnNo = document.createElement('button');
-          btnNo.className = 'btn-del';
-          btnNo.textContent = 'رد درخواست';
-          btnNo.addEventListener('click', async () => {
+          const no = document.createElement('button');
+          no.className = 'btn-del';
+          no.textContent = 'رد';
+          no.addEventListener('click', async () => {
             await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/reject', { method: 'POST' });
             toast('درخواست رد شد');
             pollPairingRequests();
           });
-
-          actions.append(btnOk, btnNo);
-          row.append(info, actions);
+          acts.append(ok, no);
+          row.append(info, acts);
           card.appendChild(row);
           wrap.appendChild(card);
         }
       } catch (_e) {}
     }
 
+    async function toggleSetting(key, btnId) {
+      const next = document.getElementById(btnId).classList.contains('on') ? '0' : '1';
+      await fetch('/api/settings', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: next })
+      });
+      applyToggle(btnId, next);
+      toast('تنظیمات ذخیره شد');
+    }
+
+    document.getElementById('tog-enc').addEventListener('click', () => toggleSetting('auto_sub_encoding', 'tog-enc'));
+    document.getElementById('tog-mdns').addEventListener('click', () => toggleSetting('mdns_enabled', 'tog-mdns'));
+    document.getElementById('tog-autosub').addEventListener('click', () => toggleSetting('auto_download_persian_sub', 'tog-autosub'));
     document.getElementById('btn-copy-token').addEventListener('click', async () => {
-      const val = document.getElementById('pair-token').value;
-      try {
-        await navigator.clipboard.writeText(val);
-      } catch (_e) {
-        const inp = document.getElementById('pair-token');
-        inp.select();
-        document.execCommand('copy');
-      }
+      try { await navigator.clipboard.writeText(document.getElementById('pair-token').value); } catch (_e) {}
       toast('توکن کپی شد');
     });
-
     document.getElementById('btn-add-src').addEventListener('click', async () => {
       const name = document.getElementById('src-name').value.trim();
       const path = document.getElementById('src-path').value.trim();
       const source_type = document.getElementById('src-type').value;
       if (!name || !path) return toast('نام و مسیر را وارد کنید');
-      const res = await fetch('/api/sources', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, path, source_type })
-      });
-      if (!res.ok) {
-        const e = await res.json();
-        return toast(e.detail || 'خطا');
-      }
+      const res = await fetch('/api/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, path, source_type }) });
+      if (!res.ok) return toast('خطا در افزودن منبع');
       document.getElementById('src-name').value = '';
       document.getElementById('src-path').value = '';
       toast('منبع اضافه شد');
       loadAll();
     });
-
     document.getElementById('btn-scan').addEventListener('click', async () => {
-      toast('در حال اسکن پوشه‌ها...');
+      toast('در حال اسکن...');
       const r = await (await fetch('/api/scan', { method: 'POST' })).json();
       toast(r.added_movies + ' فیلم جدید و ' + r.found_subtitles + ' زیرنویس پیدا شد');
       loadAll();
     });
-
+    document.getElementById('btn-fetch-all').addEventListener('click', async () => {
+      toast('در حال به‌روزرسانی آنلاین مشخصات فیلم‌ها...');
+      const r = await (await fetch('/api/movies/fetch-all-metadata', { method: 'POST' })).json();
+      toast('بررسی ' + r.checked + ' فیلم • به‌روزرسانی موفق: ' + r.updated);
+      loadAll();
+    });
     document.getElementById('btn-auto-sub').addEventListener('click', async () => {
       toast('در حال جستجو و دانلود زیرنویس فارسی...');
       const res = await fetch('/api/subtitles/auto-download-missing', { method: 'POST' });
@@ -353,21 +603,88 @@
       toast('بررسی ' + data.checked + ' فیلم • دانلود موفق: ' + data.downloaded);
       loadAll();
     });
-
-    document.getElementById('btn-save-set').addEventListener('click', async () => {
+    document.getElementById('btn-save-keys').addEventListener('click', async () => {
       const body = {};
-      const tmdb = document.getElementById('set-tmdb').value.trim();
-      const os = document.getElementById('set-os').value.trim();
-      if (tmdb) body.tmdb_api_key = tmdb;
-      if (os) body.opensubtitles_api_key = os;
-      await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
+      const t = document.getElementById('set-tmdb').value.trim();
+      const o = document.getElementById('set-os').value.trim();
+      if (t) body.tmdb_api_key = t;
+      if (o) body.opensubtitles_api_key = o;
+      await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       document.getElementById('set-tmdb').value = '';
       document.getElementById('set-os').value = '';
-      toast('کلیدها با امنیت ذخیره شدند');
+      toast('کلیدها ذخیره شدند');
+      loadAll();
+    });
+    document.getElementById('btn-add-col').addEventListener('click', async () => {
+      const name = document.getElementById('col-name').value.trim();
+      if (!name) return;
+      await fetch('/api/collections', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      document.getElementById('col-name').value = '';
+      toast('کالکشن ساخته شد');
+      loadAll();
+    });
+    document.getElementById('search-input').addEventListener('input', renderMovies);
+    document.querySelectorAll('[data-filter]').forEach(el => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(x => x.classList.remove('active'));
+        el.classList.add('active');
+        CURRENT_FILTER = el.getAttribute('data-filter');
+        renderMovies();
+      });
+    });
+
+    document.getElementById('m-close').addEventListener('click', () => document.getElementById('detail-modal').classList.remove('open'));
+    document.getElementById('m-fav').addEventListener('click', async () => {
+      if (!EDIT_MOVIE) return;
+      const v = EDIT_MOVIE.favorite ? 0 : 1;
+      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ favorite: v }) });
+      EDIT_MOVIE.favorite = v; openMovieModal(EDIT_MOVIE); loadAll();
+    });
+    document.getElementById('m-later').addEventListener('click', async () => {
+      if (!EDIT_MOVIE) return;
+      const v = EDIT_MOVIE.watch_later ? 0 : 1;
+      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch_later: v }) });
+      EDIT_MOVIE.watch_later = v; openMovieModal(EDIT_MOVIE); loadAll();
+    });
+    document.getElementById('m-watched').addEventListener('click', async () => {
+      if (!EDIT_MOVIE) return;
+      const v = EDIT_MOVIE.watched ? 0 : 1;
+      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watched: v }) });
+      EDIT_MOVIE.watched = v; openMovieModal(EDIT_MOVIE); loadAll();
+    });
+    document.getElementById('m-tmdb').addEventListener('click', async () => {
+      if (!EDIT_MOVIE) return;
+      toast('در حال دریافت اطلاعات آنلاین...');
+      await fetch('/api/movies/' + EDIT_MOVIE.id + '/fetch-metadata', { method: 'POST' });
+      toast('اطلاعات به‌روز شد');
+      await loadAll();
+      const updated = ALL_MOVIES.find(x => x.id === EDIT_MOVIE.id);
+      if (updated) openMovieModal(updated);
+    });
+    document.getElementById('m-sub-dl').addEventListener('click', async () => {
+      if (!EDIT_MOVIE) return;
+      toast('در حال جستجوی زیرنویس فارسی...');
+      const sRes = await (await fetch('/api/movies/' + EDIT_MOVIE.id + '/subtitles/search', { method: 'POST' })).json();
+      const hits = sRes.results || [];
+      if (!hits.length) return toast('زیرنویس فارسی پیدا نشد');
+      await fetch('/api/movies/' + EDIT_MOVIE.id + '/subtitles/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: hits[0].file_id }) });
+      toast('زیرنویس فارسی دانلود شد');
+      loadAll();
+    });
+    document.getElementById('m-save').addEventListener('click', async () => {
+      if (!EDIT_MOVIE) return;
+      const body = {
+        title: document.getElementById('m-title').value.trim(),
+        original_title: document.getElementById('m-en').value.trim(),
+        rating: document.getElementById('m-rating').value.trim(),
+        genres: document.getElementById('m-genres').value.trim(),
+        overview: document.getElementById('m-overview').value.trim()
+      };
+      const yr = parseInt(document.getElementById('m-year').value, 10);
+      if (!isNaN(yr)) body.year = yr;
+      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      toast('تغییرات ذخیره شد');
+      document.getElementById('detail-modal').classList.remove('open');
       loadAll();
     });
 

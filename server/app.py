@@ -26,7 +26,7 @@ from subtitle_service import (
     search_persian_subtitles,
 )
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "3.0.0"
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 init_db()
@@ -548,6 +548,96 @@ def serve_poster(movie_id: int):
     return FileResponse(m["poster_file"])
 
 
+
+class CollectionIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+
+
+@app.get("/api/collections", dependencies=[Depends(verify_lan_and_auth)])
+def list_collections():
+    conn = get_conn()
+    rows = conn.execute(
+        """
+        SELECT c.id, c.name, COUNT(mc.movie_id) AS movie_count
+        FROM collections c
+        LEFT JOIN movie_collections mc ON mc.collection_id = c.id
+        GROUP BY c.id
+        ORDER BY c.id DESC
+        """
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+@app.post("/api/collections", dependencies=[Depends(verify_lan_and_auth)])
+def create_collection(payload: CollectionIn):
+    name = payload.name.strip()
+    conn = get_conn()
+    try:
+        cur = conn.execute("INSERT INTO collections (name) VALUES (?)", (name,))
+        conn.commit()
+        row = conn.execute("SELECT id, name FROM collections WHERE id=?", (cur.lastrowid,)).fetchone()
+        res = dict(row)
+        res["movie_count"] = 0
+        return res
+    except Exception:
+        row = conn.execute("SELECT id, name FROM collections WHERE name=?", (name,)).fetchone()
+        if row:
+            return dict(row)
+        raise HTTPException(400, "Could not create collection.")
+    finally:
+        conn.close()
+
+
+@app.delete("/api/collections/{collection_id}", dependencies=[Depends(verify_lan_and_auth)])
+def delete_collection(collection_id: int):
+    conn = get_conn()
+    conn.execute("DELETE FROM collections WHERE id=?", (collection_id,))
+    conn.commit()
+    conn.close()
+    return {"ok": True}
+
+
+@app.post("/api/movies/{movie_id}/collections/{collection_id}", dependencies=[Depends(verify_lan_and_auth)])
+def add_movie_to_collection(movie_id: int, collection_id: int):
+    conn = get_conn()
+    conn.execute(
+        "INSERT OR IGNORE INTO movie_collections (movie_id, collection_id) VALUES (?, ?)",
+        (movie_id, collection_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True}
+
+
+@app.delete("/api/movies/{movie_id}/collections/{collection_id}", dependencies=[Depends(verify_lan_and_auth)])
+def remove_movie_from_collection(movie_id: int, collection_id: int):
+    conn = get_conn()
+    conn.execute(
+        "DELETE FROM movie_collections WHERE movie_id=? AND collection_id=?",
+        (movie_id, collection_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True}
+
+
+@app.post("/api/movies/fetch-all-metadata", dependencies=[Depends(verify_lan_and_auth)])
+def api_fetch_all_metadata():
+    conn = get_conn()
+    rows = conn.execute("SELECT id FROM movies ORDER BY id DESC").fetchall()
+    conn.close()
+    updated = 0
+    for r in rows:
+        try:
+            res = fetch_tmdb_metadata_for_movie(r["id"])
+            if res:
+                updated += 1
+        except Exception:
+            continue
+    return {"checked": len(rows), "updated": updated}
+
+
 @app.get("/api/settings", dependencies=[Depends(verify_lan_and_auth)])
 def api_get_settings():
     s = get_settings()
@@ -571,9 +661,37 @@ def api_save_settings(payload: Dict[str, Any]):
     return api_get_settings()
 
 
+
+def _open_studio_window(url: str) -> None:
+    import shutil, subprocess, threading, time, webbrowser
+    def _runner():
+        time.sleep(1.2)
+        if os.name == "nt":
+            candidates = [
+                shutil.which("msedge"),
+                shutil.which("chrome"),
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            ]
+            for exe in candidates:
+                if exe and os.path.exists(exe):
+                    try:
+                        subprocess.Popen([exe, f"--app={url}", "--window-size=1280,820"])
+                        return
+                    except Exception:
+                        pass
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    threading.Thread(target=_runner, daemon=True).start()
+
+
 if __name__ == "__main__":
     settings = get_settings()
     port = int(settings.get("port", "8096"))
     print(f"My Movie Server v{APP_VERSION} running at http://{get_local_ip()}:{port}")
     print(f"Admin Dashboard (Host PC only): http://127.0.0.1:{port}")
+    if os.environ.get("MYMOVIE_NO_BROWSER") != "1":
+        _open_studio_window(f"http://127.0.0.1:{port}")
     uvicorn.run(app, host="0.0.0.0", port=port)

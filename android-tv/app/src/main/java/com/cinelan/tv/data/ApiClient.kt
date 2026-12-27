@@ -16,7 +16,7 @@ data class PairSession(val requestId: String, val code: String, val expiresIn: I
 class ApiClient(var baseUrl: String, var pairingToken: String) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
@@ -34,11 +34,7 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
             val obj = JSONObject(resp.body?.string() ?: "{}")
-            PairSession(
-                requestId = obj.getString("request_id"),
-                code = obj.getString("code"),
-                expiresIn = obj.optInt("expires_in", 300)
-            )
+            PairSession(obj.getString("request_id"), obj.getString("code"), obj.optInt("expires_in", 300))
         }
     }
 
@@ -62,30 +58,60 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
         }
     }
 
-    suspend fun toggleFlag(movieId: Int, field: String, value: Boolean): Unit = withContext(Dispatchers.IO) {
-        val body = JSONObject().put(field, if (value) 1 else 0).toString().toRequestBody(jsonType)
-        val req = authed(Request.Builder().url("$baseUrl/api/movies/$movieId").patch(body))
+    suspend fun fetchSources(): List<SourceItem> = withContext(Dispatchers.IO) {
+        val req = authed(Request.Builder().url("$baseUrl/api/sources"))
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@withContext emptyList()
+            val arr = JSONArray(resp.body?.string() ?: "[]")
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                SourceItem(o.getInt("id"), o.optString("name"), o.optString("path"), o.optString("source_type", "pc"))
+            }
+        }
+    }
+
+    suspend fun fetchCollections(): List<CollectionItem> = withContext(Dispatchers.IO) {
+        val req = authed(Request.Builder().url("$baseUrl/api/collections"))
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@withContext emptyList()
+            val arr = JSONArray(resp.body?.string() ?: "[]")
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                CollectionItem(o.getInt("id"), o.optString("name"), o.optInt("movie_count", 0))
+            }
+        }
+    }
+
+    suspend fun createCollection(name: String): Unit = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("name", name).toString().toRequestBody(jsonType)
+        val req = authed(Request.Builder().url("$baseUrl/api/collections").post(body))
+        http.newCall(req).execute().use { }
+    }
+
+    suspend fun toggleMovieCollection(movieId: Int, collectionId: Int, add: Boolean): Unit = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url("$baseUrl/api/movies/$movieId/collections/$collectionId")
+        val req = authed(if (add) b.post("{}".toRequestBody(jsonType)) else b.delete())
+        http.newCall(req).execute().use { }
+    }
+
+    suspend fun patchMovie(movieId: Int, updates: JSONObject): Unit = withContext(Dispatchers.IO) {
+        val req = authed(Request.Builder().url("$baseUrl/api/movies/$movieId").patch(updates.toString().toRequestBody(jsonType)))
+        http.newCall(req).execute().use { }
+    }
+
+    suspend fun fetchTmdbMetadata(movieId: Int): Unit = withContext(Dispatchers.IO) {
+        val req = authed(Request.Builder().url("$baseUrl/api/movies/$movieId/fetch-metadata").post("{}".toRequestBody(jsonType)))
         http.newCall(req).execute().use { }
     }
 
     suspend fun searchPersianSubtitles(movieId: Int): List<SubSearchResult> = withContext(Dispatchers.IO) {
-        val req = authed(
-            Request.Builder()
-                .url("$baseUrl/api/movies/$movieId/subtitles/search")
-                .post("{}".toRequestBody(jsonType))
-        )
+        val req = authed(Request.Builder().url("$baseUrl/api/movies/$movieId/subtitles/search").post("{}".toRequestBody(jsonType)))
         http.newCall(req).execute().use { resp ->
             val obj = JSONObject(resp.body?.string() ?: "{}")
             val arr = obj.optJSONArray("results") ?: JSONArray()
             List(arr.length()) { i ->
                 val r = arr.getJSONObject(i)
-                SubSearchResult(
-                    fileId = r.getInt("file_id"),
-                    fileName = r.optString("file_name"),
-                    release = r.optString("release"),
-                    downloadCount = r.optInt("download_count"),
-                    hashMatch = r.optBoolean("moviehash_match")
-                )
+                SubSearchResult(r.getInt("file_id"), r.optString("file_name"), r.optString("release"), r.optInt("download_count"), r.optBoolean("moviehash_match"))
             }
         }
     }
@@ -102,14 +128,10 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
         val subsArr = o.optJSONArray("subtitles") ?: JSONArray()
         val subs = List(subsArr.length()) { idx ->
             val s = subsArr.getJSONObject(idx)
-            SubtitleItem(
-                id = s.getInt("id"),
-                fileName = s.optString("file_name"),
-                language = s.optString("language"),
-                encoding = s.optString("encoding"),
-                source = s.optString("source")
-            )
+            SubtitleItem(s.getInt("id"), s.optString("file_name"), s.optString("language"), s.optString("encoding"), s.optString("source"))
         }
+        val colArr = o.optJSONArray("collection_ids") ?: JSONArray()
+        val colIds = List(colArr.length()) { idx -> colArr.getInt(idx) }
         return MovieItem(
             id = o.getInt("id"),
             title = o.optString("title"),
@@ -131,7 +153,8 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
             watched = o.optInt("watched", 0) == 1,
             progress = o.optInt("progress", 0),
             available = o.optBoolean("available", false),
-            subtitles = subs
+            subtitles = subs,
+            collectionIds = colIds
         )
     }
 }

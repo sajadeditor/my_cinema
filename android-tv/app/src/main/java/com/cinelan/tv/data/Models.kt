@@ -16,6 +16,19 @@ data class SubSearchResult(
     val hashMatch: Boolean
 )
 
+data class CollectionItem(
+    val id: Int,
+    val name: String,
+    val movieCount: Int = 0
+)
+
+data class SourceItem(
+    val id: Int,
+    val name: String,
+    val path: String,
+    val sourceType: String
+)
+
 data class MovieItem(
     val id: Int,
     val title: String,
@@ -29,7 +42,7 @@ data class MovieItem(
     val folderPath: String,
     val videoFile: String,
     val filePath: String,
-    val sourceType: String,   // "pc" or "hdd"
+    val sourceType: String,   // "pc", "hdd", or "tv_usb"
     val sourceName: String,
     val hasPersianSub: Boolean,
     val favorite: Boolean,
@@ -37,5 +50,6 @@ data class MovieItem(
     val watched: Boolean,
     val progress: Int,
     val available: Boolean,
-    val subtitles: List<SubtitleItem>
+    val subtitles: List<SubtitleItem>,
+    val collectionIds: List<Int> = emptyList()
 )
