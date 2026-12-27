@@ -13,7 +13,7 @@ enum class ExternalPlayer(val label: String, val pkg: String) {
 }
 
 object ExternalPlayerLauncher {
-    private val ALLOWED_SCHEMES = setOf("http", "https", "content")
+    private val ALLOWED_SCHEMES = setOf("http", "https", "content", "file")
 
     fun play(context: Context, videoUrl: String, subtitleUrl: String?, title: String, player: ExternalPlayer) {
         val videoUri = Uri.parse(videoUrl)

@@ -26,7 +26,7 @@ from subtitle_service import (
     search_persian_subtitles,
 )
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 init_db()

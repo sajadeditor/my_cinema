@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
                     .maxSizeBytes(20L * 1024 * 1024)
                     .build()
             }
+            .crossfade(true)
             .build()
         Coil.setImageLoader(slimLoader)
 
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
         val savedUrl = prefs.getString("server_url", "http://192.168.1.4:8096") ?: "http://192.168.1.4:8096"
         val savedToken = prefs.getString("pairing_token", "") ?: ""
         val savedUsbUri = prefs.getString("tv_usb_tree_uri", null)
+        val initialMovieId = intent?.data?.getQueryParameter("movieId")?.toIntOrNull()
 
         setContent {
             var serverUrl by remember { mutableStateOf(savedUrl) }
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 apiClient = client,
                 serverOnline = online,
                 savedUsbTreeUri = usbTreeUri,
+                initialMovieId = initialMovieId,
                 onSaveConnection = { newUrl, newToken ->
                     val cleanedUrl = newUrl.trim().trimEnd('/')
                     val cleanedToken = newToken.trim()

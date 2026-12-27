@@ -1,7 +1,10 @@
 package com.cinelan.tv.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -19,7 +22,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,12 +37,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.cinelan.tv.R
 import com.cinelan.tv.data.ApiClient
 import com.cinelan.tv.data.LocalUsbScanner
 import com.cinelan.tv.data.MovieItem
 import com.cinelan.tv.data.PairSession
+import com.cinelan.tv.data.TvChannelHelper
 import com.cinelan.tv.player.ExternalPlayer
 import com.cinelan.tv.player.ExternalPlayerLauncher
 import kotlinx.coroutines.delay
@@ -65,6 +70,7 @@ fun CineLanTvApp(
     apiClient: ApiClient,
     serverOnline: Boolean,
     savedUsbTreeUri: String?,
+    initialMovieId: Int?,
     onSaveConnection: (String, String) -> Unit,
     onSaveUsbTreeUri: (String) -> Unit
 ) {
@@ -79,7 +85,6 @@ fun CineLanTvApp(
     var selectedPlayer by remember { mutableStateOf(ExternalPlayer.VLC) }
     var showSettings by remember { mutableStateOf(false) }
 
-    // 4-octet segmented IP editor (no http:// or :8096 typing!)
     val initialOctets = remember(apiClient.baseUrl) { extractOctets(apiClient.baseUrl) }
     var o1 by remember(apiClient.baseUrl) { mutableStateOf(initialOctets[0]) }
     var o2 by remember(apiClient.baseUrl) { mutableStateOf(initialOctets[1]) }
@@ -90,21 +95,66 @@ fun CineLanTvApp(
     var pairSession by remember { mutableStateOf<PairSession?>(null) }
     var pairError by remember { mutableStateOf("") }
 
-    // SAF USB Drive picker for external hard drives connected directly to TV
+    fun scanLocalUsbAuto() {
+        scope.launch {
+            statusMsg = "در حال اسکن حافظه و هارد اکسترنال تلویزیون..."
+            val directList = LocalUsbScanner.scanMediaStoreAndMounts(context)
+            val treeList = if (!savedUsbTreeUri.isNullOrBlank()) {
+                LocalUsbScanner.scanTree(context, Uri.parse(savedUsbTreeUri))
+            } else emptyList()
+            val merged = (directList + treeList).distinctBy { it.filePath }
+            usbMovies = merged
+            activeTab = NavTab.TV_USB
+            focused = merged.firstOrNull()
+            statusMsg = if (merged.isEmpty())
+                "ویدیویی روی حافظه یا هارد متصل به تلویزیون پیدا نشد"
+            else
+                "${merged.size} ویدیو از حافظه/هارد تلویزیون پیدا شد"
+        }
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            scanLocalUsbAuto()
+        } else {
+            statusMsg = "برای خواندن هارد اکسترنال، مجوز دسترسی به ویدیوها را تایید کنید"
+        }
+    }
+
     val usbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(uri, flags)
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Exception) {}
             onSaveUsbTreeUri(uri.toString())
-            scope.launch {
-                statusMsg = "در حال اسکن هارد اکسترنال تلویزیون..."
-                usbMovies = LocalUsbScanner.scanTree(context, uri)
-                activeTab = NavTab.TV_USB
-                focused = usbMovies.firstOrNull()
-                statusMsg = if (usbMovies.isEmpty()) "فایل ویدیویی در این پوشه پیدا نشد" else "${usbMovies.size} ویدیو از هارد تلویزیون پیدا شد"
+            scanLocalUsbAuto()
+        }
+    }
+
+    fun openUsbSafe() {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val hasPerm = ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) {
+            scanLocalUsbAuto()
+        } else {
+            try {
+                permLauncher.launch(perm)
+            } catch (_: Exception) {
+                scanLocalUsbAuto()
             }
+        }
+    }
+
+    fun openSafPickerSafe() {
+        try {
+            usbPicker.launch(null)
+        } catch (_: Exception) {
+            statusMsg = "این تلویزیون فایل‌منیجر انتخاب پوشه ندارد — از اسکن خودکار استفاده شد"
+            openUsbSafe()
         }
     }
 
@@ -125,8 +175,14 @@ fun CineLanTvApp(
                 }
                 val list = apiClient.fetchMovies()
                 pcMovies = list
-                if (focused == null && list.isNotEmpty()) focused = list.first()
+                if (initialMovieId != null && focused == null) {
+                    focused = list.firstOrNull { it.id == initialMovieId } ?: list.firstOrNull()
+                } else if (focused == null && list.isNotEmpty()) {
+                    focused = list.first()
+                }
                 statusMsg = if (list.isEmpty()) "کتالوگ کامپیوتر خالی است — از پنل کامپیوتر اسکن کنید" else ""
+                // Sync Android TV Home Screen Custom Channel in background
+                TvChannelHelper.syncHomeChannel(context, apiClient, list)
             } catch (e: Exception) {
                 val msg = e.message ?: ""
                 statusMsg = when {
@@ -141,19 +197,8 @@ fun CineLanTvApp(
         }
     }
 
-    // Load saved TV USB drive automatically on launch
-    LaunchedEffect(savedUsbTreeUri) {
-        if (!savedUsbTreeUri.isNullOrBlank()) {
-            try {
-                usbMovies = LocalUsbScanner.scanTree(context, Uri.parse(savedUsbTreeUri))
-            } catch (_: Exception) {}
-        }
-    }
-
-    // Load PC library
     LaunchedEffect(apiClient.baseUrl, apiClient.pairingToken) { reloadPc() }
 
-    // Poll 6-digit pairing session automatically until approved on PC
     LaunchedEffect(pairSession) {
         val ps = pairSession ?: return@LaunchedEffect
         val targetUrl = buildIpUrl()
@@ -191,33 +236,35 @@ fun CineLanTvApp(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Box(modifier = Modifier.fillMaxSize().background(Color(0xFF06070B))) {
-            // 1. Ambient blurred poster backdrop bleed (Apple TV+ / Infuse style)
+            // Lightweight ambient backdrop (NO expensive Modifier.blur — smooth 60fps on Android TV!)
             val heroPoster = focused?.let { m ->
                 if (m.sourceType == "tv_usb") null else apiClient.signedMediaUrl("/poster/${m.id}")
             }
             if (heroPoster != null) {
+                val lowResReq = remember(heroPoster) {
+                    ImageRequest.Builder(context)
+                        .data(heroPoster)
+                        .size(320, 180)
+                        .crossfade(true)
+                        .build()
+                }
                 AsyncImage(
-                    model = heroPoster,
+                    model = lowResReq,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(0.32f).blur(28.dp)
+                    modifier = Modifier.fillMaxSize().alpha(0.24f)
                 )
             }
             Box(
                 modifier = Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color(0xAA06070B),
-                            Color(0x9906070B),
-                            Color(0xF506070B)
-                        )
+                        listOf(Color(0xC006070B), Color(0xAA06070B), Color(0xF806070B))
                     )
                 )
             )
 
-            // 2. Main Layout
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 20.dp)) {
-                // Floating Liquid-Glass Pill Nav Header
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 20.dp)) {
+                // Top Glass Navigation Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -232,7 +279,6 @@ fun CineLanTvApp(
                         Text("My Movie", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
                     }
 
-                    // Glass Pill Tabs
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -249,15 +295,19 @@ fun CineLanTvApp(
                                     .background(if (sel) Color(0xFFF4C15D) else Color.Transparent)
                                     .clickable {
                                         activeTab = tab
-                                        focused = (when (tab) {
-                                            NavTab.ALL -> pcMovies + usbMovies
-                                            NavTab.FAV -> (pcMovies + usbMovies).filter { it.favorite }
-                                            NavTab.LATER -> (pcMovies + usbMovies).filter { it.watchLater }
-                                            NavTab.WATCHED -> (pcMovies + usbMovies).filter { it.watched }
-                                            NavTab.TV_USB -> usbMovies
-                                        }).firstOrNull()
+                                        if (tab == NavTab.TV_USB && usbMovies.isEmpty()) {
+                                            openUsbSafe()
+                                        } else {
+                                            focused = (when (tab) {
+                                                NavTab.ALL -> pcMovies + usbMovies
+                                                NavTab.FAV -> (pcMovies + usbMovies).filter { it.favorite }
+                                                NavTab.LATER -> (pcMovies + usbMovies).filter { it.watchLater }
+                                                NavTab.WATCHED -> (pcMovies + usbMovies).filter { it.watched }
+                                                NavTab.TV_USB -> usbMovies
+                                            }).firstOrNull()
+                                        }
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .padding(horizontal = 13.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = tab.label,
@@ -269,14 +319,13 @@ fun CineLanTvApp(
                         }
                     }
 
-                    // Right Controls: Add USB HDD + Connect PC + Live Status
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(Color(0x22FFFFFF))
                                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50))
-                                .clickable { usbPicker.launch(null) }
+                                .clickable { openUsbSafe() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text("هارد USB", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -316,9 +365,9 @@ fun CineLanTvApp(
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(22.dp))
 
-                // 3. Hero Stage
+                // Hero Stage
                 focused?.let { m ->
                     Column(modifier = Modifier.fillMaxWidth(0.72f)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -345,7 +394,7 @@ fun CineLanTvApp(
                         Text(
                             text = m.title,
                             color = Color.White,
-                            fontSize = 36.sp,
+                            fontSize = 34.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -371,9 +420,8 @@ fun CineLanTvApp(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0A0C10)),
                                 shape = RoundedCornerShape(50)
-                            ) {
-                                Text("▶ پخش با ${selectedPlayer.label}", fontWeight = FontWeight.Bold)
-                            }
+                            ) { Text("▶ پخش با ${selectedPlayer.label}", fontWeight = FontWeight.Bold) }
+
                             if (m.sourceType != "tv_usb" && !m.hasPersianSub) {
                                 OutlinedButton(
                                     onClick = {
@@ -393,9 +441,7 @@ fun CineLanTvApp(
                                         }
                                     },
                                     shape = RoundedCornerShape(50)
-                                ) {
-                                    Text("دانلود زیرنویس فارسی", color = Color(0xFFF4C15D))
-                                }
+                                ) { Text("دانلود زیرنویس فارسی", color = Color(0xFFF4C15D)) }
                             }
                         }
                     }
@@ -406,11 +452,17 @@ fun CineLanTvApp(
                         fontSize = 15.sp
                     )
                     if (activeTab == NavTab.TV_USB) {
-                        Button(
-                            onClick = { usbPicker.launch(null) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4C15D), contentColor = Color(0xFF0A0C10)),
-                            shape = RoundedCornerShape(50)
-                        ) { Text("انتخاب پوشه هارد اکسترنال USB", fontWeight = FontWeight.Bold) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { openUsbSafe() },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4C15D), contentColor = Color(0xFF0A0C10)),
+                                shape = RoundedCornerShape(50)
+                            ) { Text("اسکن خودکار هارد USB", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(
+                                onClick = { openSafPickerSafe() },
+                                shape = RoundedCornerShape(50)
+                            ) { Text("انتخاب دستی پوشه", color = Color.White) }
+                        }
                     }
                 }
 
@@ -421,14 +473,14 @@ fun CineLanTvApp(
                     Spacer(Modifier.height(8.dp))
                 }
 
-                // 4. 16:9 Landscape Cinema Shelf
+                // 16:9 Cinema Shelf (fast thumbnails!)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(visibleMovies, key = { "${it.sourceType}_${it.id}" }) { m ->
                         val isSel = focused?.id == m.id && focused?.sourceType == m.sourceType
                         Box(
                             modifier = Modifier
-                                .width(224.dp)
-                                .height(126.dp)
+                                .width(220.dp)
+                                .height(124.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .border(
                                     width = if (isSel) 2.5.dp else 1.dp,
@@ -440,8 +492,16 @@ fun CineLanTvApp(
                                 .clickable { focused = m }
                         ) {
                             if (m.sourceType != "tv_usb") {
+                                val thumbUrl = apiClient.signedMediaUrl("/poster/${m.id}")
+                                val thumbReq = remember(thumbUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(thumbUrl)
+                                        .size(440, 248)
+                                        .crossfade(false)
+                                        .build()
+                                }
                                 AsyncImage(
-                                    model = apiClient.signedMediaUrl("/poster/${m.id}"),
+                                    model = thumbReq,
                                     contentDescription = m.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -453,10 +513,9 @@ fun CineLanTvApp(
                                     ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(m.quality, color = Color(0x88F4C15D), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                                    Text(m.quality, color = Color(0x99F4C15D), fontSize = 20.sp, fontWeight = FontWeight.Black)
                                 }
                             }
-                            // Storage badge top-right
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -472,7 +531,6 @@ fun CineLanTvApp(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            // Title footer
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
@@ -494,7 +552,6 @@ fun CineLanTvApp(
                 }
             }
 
-            // 5. Easy Connection & 6-Digit Verification Pairing Dialog (High-Contrast Inputs!)
             if (showSettings) {
                 val fieldColors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
@@ -557,7 +614,6 @@ fun CineLanTvApp(
                                     fontSize = 12.sp,
                                     color = if (serverOnline) Color(0xFF34D399) else Color(0xFFCBD5E1)
                                 )
-                                // Graphical 4-octet segmented IP input (LTR order!)
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,

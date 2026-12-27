@@ -3,118 +3,245 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Movie Server v2.0.0 — پنل امن مدیریت</title>
-  <style>
-    body { margin: 0; font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif; background: #07080c; color: #f5f6fa; }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px; }
-    .card { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.08); border-radius: 18px; padding: 20px; margin-bottom: 18px; }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .kpi { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 16px; }
-    .kpi b { display: block; font-size: 26px; margin-top: 6px; }
-    button { cursor: pointer; border: none; border-radius: 999px; padding: 9px 18px; font-weight: 600; font-family: inherit; }
-    .btn-w { background: #fff; color: #080a0f; }
-    .btn-gold { background: rgba(244,193,93,0.18); color: #f4c15d; border: 1px solid rgba(244,193,93,0.35); }
-    .btn-del { background: transparent; color: #f87171; padding: 4px 10px; }
-    input, select { background: #10121a; color: #fff; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 9px 12px; font-family: inherit; }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px; }
-    .ltr { direction: ltr; unicode-bidi: embed; font-family: monospace; }
-    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e2230; border: 1px solid rgba(255,255,255,0.15); padding: 10px 20px; border-radius: 999px; display: none; }
-  </style>
+  <title>My Movie Studio v2.1.0 — پنل مدیریت</title>
   <link rel="icon" type="image/png" href="/icon.png" />
+  <style>
+    :root {
+      --bg: #06070b;
+      --surface: rgba(255, 255, 255, 0.04);
+      --border: rgba(255, 255, 255, 0.09);
+      --gold: #f4c15d;
+      --gold-soft: rgba(244, 193, 93, 0.14);
+      --green: #34d399;
+      --red: #f87171;
+      --muted: #94a3b8;
+      --text: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+      background:
+        radial-gradient(circle at 82% 8%, rgba(244,193,93,0.12), transparent 36%),
+        radial-gradient(circle at 12% 90%, rgba(52,211,153,0.06), transparent 32%),
+        var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+      background: rgba(255,255,255,0.035);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      border-radius: 22px;
+      padding: 16px 22px;
+      margin-bottom: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand img { width: 46px; height: 46px; border-radius: 13px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+    .brand h1 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: -0.2px; }
+    .ver { color: var(--gold); font-size: 12px; font-weight: 700; margin-right: 6px; }
+    #addr { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 20px;
+    }
+    .kpi span { color: var(--muted); font-size: 12px; }
+    .kpi b { display: block; font-size: 30px; margin-top: 6px; font-weight: 800; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 18px;
+    }
+    .card.pair-alert {
+      border-color: rgba(244, 193, 93, 0.7);
+      background: linear-gradient(135deg, rgba(244,193,93,0.16), rgba(244,193,93,0.05));
+      box-shadow: 0 12px 32px rgba(244,193,93,0.12);
+    }
+    .card h3 { margin: 0 0 8px; font-size: 16px; }
+    button {
+      cursor: pointer; border: none; border-radius: 999px;
+      padding: 10px 20px; font-weight: 700; font-family: inherit; font-size: 13px;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    button:hover { transform: translateY(-1px); opacity: 0.94; }
+    .btn-w { background: #ffffff; color: #080a0f; }
+    .btn-gold { background: var(--gold-soft); color: var(--gold); border: 1px solid rgba(244,193,93,0.45); }
+    .btn-approve { background: var(--gold); color: #080a0f; padding: 11px 24px; }
+    .btn-del { background: rgba(248,113,113,0.12); color: var(--red); border: 1px solid rgba(248,113,113,0.3); padding: 6px 14px; font-size: 12px; }
+    input, select {
+      background: #0d1018; color: #fff;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px; padding: 10px 14px; font-family: inherit; font-size: 13px;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--gold); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px;
+    }
+    .item:last-child { border-bottom: none; }
+    .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .code-badge {
+      display: inline-block; font-size: 32px; font-weight: 900; letter-spacing: 8px;
+      color: var(--gold); background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(244,193,93,0.4); border-radius: 14px;
+      padding: 8px 20px; margin: 10px 0 6px;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .pill-status {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(52,211,153,0.12); color: var(--green);
+    }
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #171c28; color: #fff; border: 1px solid rgba(255,255,255,0.18);
+      padding: 11px 22px; border-radius: 999px; display: none; font-size: 13px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.5); z-index: 99;
+    }
+  </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="row" style="justify-content:space-between; margin-bottom:20px;">
-      <div>
-        <div class="row" style="gap:10px;"><img src="/icon.png" alt="My Movie" style="width:38px;height:38px;border-radius:10px;" /><h1 style="margin:0; font-size:22px;">My Movie Server <span style="color:#f4c15d; font-size:13px;">v2.0.0</span></h1>
-        </div><p id="addr" style="margin:4px 0 0; color:#9aa3b2; font-size:13px;">در حال دریافت وضعیت...</p>
+    <div class="topbar">
+      <div class="brand">
+        <img src="/icon.png" alt="My Movie" />
+        <div>
+          <h1>My Movie Studio <span class="ver">v2.1.0</span></h1>
+          <p id="addr">در حال دریافت وضعیت سرور...</p>
+        </div>
       </div>
       <div class="row">
+        <span class="pill-status">● سرور فعال</span>
         <button class="btn-gold" id="btn-auto-sub">دانلود خودکار زیرنویس فارسی</button>
         <button class="btn-w" id="btn-scan">اسکن مجدد پوشه‌ها</button>
       </div>
     </div>
 
     <div id="pair-requests-wrap"></div>
+
     <div class="kpis">
-      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کل فیلم‌ها</span><b id="k-movies">0</b></div>
-      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">بدون زیرنویس فارسی</span><b id="k-missing" style="color:#f4c15d;">0</b></div>
-      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کل زیرنویس‌ها</span><b id="k-subs">0</b></div>
-      <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کش پوستر روی PC</span><b id="k-cache">0 MB</b></div>
+      <div class="kpi"><span>کل فیلم‌ها</span><b id="k-movies">0</b></div>
+      <div class="kpi"><span>بدون زیرنویس فارسی</span><b id="k-missing" style="color:var(--gold);">0</b></div>
+      <div class="kpi"><span>کل زیرنویس‌ها</span><b id="k-subs">0</b></div>
+      <div class="kpi"><span>کش پوستر روی PC</span><b id="k-cache">0 MB</b></div>
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">توکن جفت‌سازی امن تلویزیون (Pairing Token)</h3>
-      <p style="font-size:12px;color:#9aa3b2;margin-top:0;">این کد را فقط یک‌بار داخل تنظیمات اپلیکیشن اندروید تی‌وی وارد کنید. هیچ دستگاه ناشناسی در شبکه نمی‌تواند بدون آن متصل شود.</p>
+      <h3>جفت‌سازی امن تلویزیون</h3>
+      <p class="muted" style="margin-top:0;">در اپ اندروید تی‌وی روی «ارسال کد تایید» بزنید تا کد ۶ رقمی همین بالا نمایش داده شود و با یک کلیک تایید گردد. توکن دستی فقط برای حالت پیشرفته:</p>
       <div class="row">
         <input id="pair-token" class="ltr" readonly style="flex:1; min-width:260px;" />
-        <button class="btn-w" id="btn-copy-token">کپی توکن</button>
+        <button class="btn-gold" id="btn-copy-token">کپی توکن</button>
       </div>
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">پوشه‌های کامپیوتر و هارد اکسترنال</h3>
+      <h3>پوشه‌های کامپیوتر و هارد اکسترنال</h3>
       <div id="sources"></div>
       <div class="row" style="margin-top:14px;">
-        <input id="src-name" placeholder="نام نمایشی" style="flex:1; min-width:160px;" />
+        <input id="src-name" placeholder="نام نمایشی (مثلاً فیلم‌های درایو D)" style="flex:1; min-width:160px;" />
         <input id="src-path" class="ltr" placeholder="D:\Movies" style="flex:2; min-width:220px;" />
         <select id="src-type">
-          <option value="pc">پوشه کامپیوتر</option>
-          <option value="hdd">هارد اکسترنال</option>
+          <option value="pc">کامپیوتر</option>
+          <option value="hdd">هارد اکسترنال متصل به PC</option>
         </select>
-        <button class="btn-w" id="btn-add-src">افزودن منبع</button>
+        <button class="btn-w" id="btn-add-src">افزودن مسیر</button>
       </div>
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">کلیدهای API (به‌صورت امن مخفی می‌شوند)</h3>
+      <h3>تنظیمات API (پوستر و زیرنویس فارسی)</h3>
+      <p id="key-status" class="muted" style="margin-top:0;">در حال بررسی کلیدها...</p>
       <div class="row">
-        <input id="set-tmdb" type="password" class="ltr" placeholder="TMDb API Key (جدید)" style="flex:1; min-width:220px;" />
-        <input id="set-os" type="password" class="ltr" placeholder="OpenSubtitles API Key (جدید)" style="flex:1; min-width:220px;" />
-        <button class="btn-w" id="btn-save-set">ذخیره امن</button>
+        <input id="set-tmdb" class="ltr" type="password" placeholder="TMDb API Key جدید" style="flex:1; min-width:200px;" />
+        <input id="set-os" class="ltr" type="password" placeholder="OpenSubtitles API Key جدید" style="flex:1; min-width:200px;" />
+        <button class="btn-w" id="btn-save-set">ذخیره کلیدها</button>
       </div>
-      <p id="key-status" style="font-size:12px;color:#9aa3b2;margin-bottom:0;"></p>
     </div>
   </div>
-  <div id="toast" class="toast"></div>
+
+  <div class="toast" id="toast"></div>
+
   <script>
     function toast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg; t.style.display = 'block';
-      setTimeout(() => t.style.display = 'none', 3000);
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window.__t);
+      window.__t = setTimeout(() => { el.style.display = 'none'; }, 3200);
     }
-    // Safe DOM builder — ZERO innerHTML XSS exposure!
-    function renderSources(srcs) {
+
+    function renderSources(list) {
       const box = document.getElementById('sources');
-      box.replaceChildren();
-      if (!srcs.length) {
-        const p = document.createElement('p');
-        p.style.color = '#9aa3b2'; p.style.fontSize = '13px';
-        p.textContent = 'هنوز پوشه‌ای اضافه نشده است.';
-        box.appendChild(p);
+      while (box.firstChild) box.removeChild(box.firstChild);
+      if (!list || !list.length) {
+        const empty = document.createElement('p');
+        empty.className = 'muted';
+        empty.textContent = 'هنوز پوشه‌ای اضافه نشده است.';
+        box.appendChild(empty);
         return;
       }
-      for (const s of srcs) {
+      for (const s of list) {
         const item = document.createElement('div');
         item.className = 'item';
+
         const left = document.createElement('div');
-        const title = document.createElement('strong');
+        const title = document.createElement('b');
         title.textContent = s.name;
-        const kind = document.createElement('span');
-        kind.style.fontSize = '11px'; kind.style.color = '#9aa3b2';
-        kind.textContent = ' (' + (s.source_type === 'pc' ? 'کامپیوتر' : 'هارد اکسترنال') + ')';
-        const pathEl = document.createElement('div');
-        pathEl.className = 'ltr'; pathEl.style.fontSize = '12px'; pathEl.style.color = '#9aa3b2';
-        pathEl.textContent = s.path;
-        left.append(title, kind, pathEl);
+        const badge = document.createElement('span');
+        badge.className = 'muted';
+        badge.style.marginRight = '8px';
+        badge.textContent = s.source_type === 'hdd' ? 'هارد اکسترنال' : 'کامپیوتر';
+        const path = document.createElement('div');
+        path.className = 'ltr muted';
+        path.textContent = s.path;
+        left.append(title, badge, path);
 
         const delBtn = document.createElement('button');
         delBtn.className = 'btn-del';
         delBtn.textContent = 'حذف';
         delBtn.addEventListener('click', async () => {
           await fetch('/api/sources/' + encodeURIComponent(s.id), { method: 'DELETE' });
-          toast('منبع حذف شد'); loadAll();
+          toast('مسیر حذف شد');
+          loadAll();
+        });
+
+        item.append(left, delBtn);
+        box.appendChild(item);
+      }
+    }
+
+    async function loadAll() {
+      try {
+        const st = await (await fetch('/api/status')).json();
+        document.getElementById('addr').textContent = 'آدرس شبکه داخلی: http://' + st.ip + ':' + st.port + ' • نسخه ' + st.version;
+        document.getElementById('k-movies').textContent = st.movies_count;
+        document.getElementById('k-missing').textContent = st.missing_persian_sub_count;
+        document.getElementById('k-subs').textContent = st.subtitles_count;
+        document.getElementById('k-cache').textContent = st.poster_cache_mb + ' MB';
+
+        const pt = await (await fetch('/api/pairing-token')).json();
+        document.getElementById('pair-token').value = pt.pairing_token || '';
+
+        const srcs = await (await fetch('/api/sources')).json();
+        renderSources(srcs);
+
+        const sets = await (await fetch('/api/settings')).json();
+        document.getElementById('key-status').textContent =
+          'TMDb: ' + (sets.tmdb_configured ? sets.tmdb_api_key_masked : 'ثبت نشده') +
+          '  |  OpenSubtitles: ' + (sets.opensubtitles_configured ? sets.opensubtitles_api_key_masked : 'ثبت نشده');
+      } catch (_e) {
+        toast('خطا در دریافت اطلاعات از سرور');
+      }
+    }
 
     async function pollPairingRequests() {
       try {
@@ -124,129 +251,129 @@
         const wrap = document.getElementById('pair-requests-wrap');
         if (!wrap) return;
         while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
-        (data.requests || []).forEach(req => {
+
+        for (const req of (data.requests || [])) {
           const card = document.createElement('div');
-          card.className = 'card';
-          card.style.border = '1px solid rgba(244,193,93,0.55)';
-          card.style.background = 'rgba(244,193,93,0.08)';
+          card.className = 'card pair-alert';
+
           const row = document.createElement('div');
           row.className = 'row';
           row.style.justifyContent = 'space-between';
+
           const info = document.createElement('div');
-          const title = document.createElement('div');
-          title.style.fontWeight = '700';
-          title.style.color = '#f4c15d';
-          title.textContent = 'درخواست اتصال از ' + req.device_name + ' (' + req.client_ip + ')';
+          const heading = document.createElement('div');
+          heading.style.fontWeight = '800';
+          heading.style.color = '#f4c15d';
+          heading.textContent = 'درخواست اتصال از ' + req.device_name + ' (' + req.client_ip + ')';
+
           const codeEl = document.createElement('div');
-          codeEl.className = 'ltr';
-          codeEl.style.fontSize = '28px';
-          codeEl.style.fontWeight = '800';
-          codeEl.style.letterSpacing = '6px';
-          codeEl.style.marginTop = '6px';
-          codeEl.textContent = req.code.slice(0,3) + ' ' + req.code.slice(3);
+          codeEl.className = 'ltr code-badge';
+          codeEl.textContent = String(req.code).slice(0, 3) + ' ' + String(req.code).slice(3);
+
           const hint = document.createElement('div');
-          hint.style.fontSize = '12px';
-          hint.style.color = '#cbd5e1';
-          hint.textContent = 'اگر این کد دقیقاً با کد نمایش‌داده‌شده روی تلویزیون یکی است، تایید کنید.';
-          info.appendChild(title);
-          info.appendChild(codeEl);
-          info.appendChild(hint);
+          hint.className = 'muted';
+          hint.style.color = '#e2e8f0';
+          hint.textContent = 'اگر این کد ۶ رقمی با کد نمایش‌داده‌شده روی تلویزیون یکسان است، تایید کنید.';
+
+          info.append(heading, codeEl, hint);
+
           const actions = document.createElement('div');
           actions.className = 'row';
+
           const btnOk = document.createElement('button');
-          btnOk.className = 'btn-w';
+          btnOk.className = 'btn-approve';
           btnOk.textContent = 'تایید و ارسال توکن';
           btnOk.addEventListener('click', async () => {
             await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/approve', { method: 'POST' });
             toast('دستگاه تایید شد و توکن به‌صورت خودکار ارسال گردید');
             pollPairingRequests();
           });
+
           const btnNo = document.createElement('button');
           btnNo.className = 'btn-del';
-          btnNo.textContent = 'رد';
+          btnNo.textContent = 'رد درخواست';
           btnNo.addEventListener('click', async () => {
             await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/reject', { method: 'POST' });
             toast('درخواست رد شد');
             pollPairingRequests();
           });
-          actions.appendChild(btnOk);
-          actions.appendChild(btnNo);
-          row.appendChild(info);
-          row.appendChild(actions);
+
+          actions.append(btnOk, btnNo);
+          row.append(info, actions);
           card.appendChild(row);
           wrap.appendChild(card);
-        });
+        }
       } catch (_e) {}
     }
-    pollPairingRequests();
-    setInterval(pollPairingRequests, 2500);
 
-        });
-        item.append(left, delBtn);
-        box.appendChild(item);
-      }
-    }
-    async function loadAll() {
-      const st = await (await fetch('/api/status')).json();
-      document.getElementById('addr').textContent = `آدرس شبکه داخلی: http://${st.ip}:${st.port} • نسخه ${st.version}`;
-      document.getElementById('k-movies').textContent = st.movies_count;
-      document.getElementById('k-missing').textContent = st.missing_persian_sub_count;
-      document.getElementById('k-subs').textContent = st.subtitles_count;
-      document.getElementById('k-cache').textContent = st.poster_cache_mb + ' MB';
-
-      const pt = await (await fetch('/api/pairing-token')).json();
-      document.getElementById('pair-token').value = pt.pairing_token || '';
-
-      renderSources(await (await fetch('/api/sources')).json());
-
-      const sets = await (await fetch('/api/settings')).json();
-      document.getElementById('key-status').textContent =
-        `TMDb: ${sets.tmdb_configured ? sets.tmdb_api_key_masked : 'ثبت نشده'} | OpenSubtitles: ${sets.opensubtitles_configured ? sets.opensubtitles_api_key_masked : 'ثبت نشده'}`;
-    }
     document.getElementById('btn-copy-token').addEventListener('click', async () => {
       const val = document.getElementById('pair-token').value;
-      try { await navigator.clipboard.writeText(val); } catch (_) {
-        const inp = document.getElementById('pair-token'); inp.select(); document.execCommand('copy');
+      try {
+        await navigator.clipboard.writeText(val);
+      } catch (_e) {
+        const inp = document.getElementById('pair-token');
+        inp.select();
+        document.execCommand('copy');
       }
       toast('توکن کپی شد');
     });
+
     document.getElementById('btn-add-src').addEventListener('click', async () => {
       const name = document.getElementById('src-name').value.trim();
       const path = document.getElementById('src-path').value.trim();
       const source_type = document.getElementById('src-type').value;
       if (!name || !path) return toast('نام و مسیر را وارد کنید');
-      const res = await fetch('/api/sources', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name, path, source_type}) });
-      if (!res.ok) { const e = await res.json(); return toast(e.detail || 'خطا'); }
+      const res = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, path, source_type })
+      });
+      if (!res.ok) {
+        const e = await res.json();
+        return toast(e.detail || 'خطا');
+      }
       document.getElementById('src-name').value = '';
       document.getElementById('src-path').value = '';
-      toast('منبع اضافه شد'); loadAll();
+      toast('منبع اضافه شد');
+      loadAll();
     });
+
     document.getElementById('btn-scan').addEventListener('click', async () => {
       toast('در حال اسکن پوشه‌ها...');
-      const r = await (await fetch('/api/scan', { method:'POST' })).json();
-      toast(`${r.added_movies} فیلم جدید و ${r.found_subtitles} زیرنویس پیدا شد`);
+      const r = await (await fetch('/api/scan', { method: 'POST' })).json();
+      toast(r.added_movies + ' فیلم جدید و ' + r.found_subtitles + ' زیرنویس پیدا شد');
       loadAll();
     });
+
     document.getElementById('btn-auto-sub').addEventListener('click', async () => {
       toast('در حال جستجو و دانلود زیرنویس فارسی...');
-      const res = await fetch('/api/subtitles/auto-download-missing', { method:'POST' });
+      const res = await fetch('/api/subtitles/auto-download-missing', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) return toast(data.detail || 'خطا');
-      toast(`بررسی ${data.checked} فیلم • دانلود موفق: ${data.downloaded}`);
+      toast('بررسی ' + data.checked + ' فیلم • دانلود موفق: ' + data.downloaded);
       loadAll();
     });
+
     document.getElementById('btn-save-set').addEventListener('click', async () => {
       const body = {};
       const tmdb = document.getElementById('set-tmdb').value.trim();
       const os = document.getElementById('set-os').value.trim();
       if (tmdb) body.tmdb_api_key = tmdb;
       if (os) body.opensubtitles_api_key = os;
-      await fetch('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
       document.getElementById('set-tmdb').value = '';
       document.getElementById('set-os').value = '';
-      toast('کلیدها با امنیت ذخیره شدند'); loadAll();
+      toast('کلیدها با امنیت ذخیره شدند');
+      loadAll();
     });
+
     loadAll();
+    pollPairingRequests();
+    setInterval(pollPairingRequests, 2000);
   </script>
 </body>
 </html>

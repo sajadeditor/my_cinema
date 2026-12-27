@@ -14,8 +14,8 @@ android {
         applicationId = "com.cinelan.tv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.0.0"
+        versionCode = 6
+        versionName = "2.1.0"
     }
 
     val ksFile = System.getenv("MYMOVIE_KEYSTORE_PATH")?.let { File(it) }
@@ -53,6 +53,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     implementation(platform("androidx.compose:compose-bom:2024.11.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
