@@ -26,7 +26,7 @@ from subtitle_service import (
     search_persian_subtitles,
 )
 
-APP_VERSION = "1.2.1"
+APP_VERSION = "2.0.0"
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 init_db()
@@ -143,6 +143,11 @@ class SubDownloadIn(BaseModel):
     file_id: int = Field(..., gt=0)
 
 
+@app.get("/icon.png")
+def serve_icon():
+    return FileResponse(STATIC_DIR / "icon.png", media_type="image/png")
+
+
 @app.get("/", response_class=HTMLResponse)
 def serve_dashboard(request: Request):
     client_host = request.client.host if request.client else ""
@@ -170,6 +175,113 @@ def api_status():
         "subtitles_count": subs_count,
         "poster_cache_mb": round(cache_bytes / (1024 * 1024), 2),
     }
+
+
+
+import secrets as _secrets
+import time as _time
+
+_PAIR_TTL_SECONDS = 300
+_MAX_PENDING_PAIRS = 5
+_pending_pairs: Dict[str, Dict[str, Any]] = {}
+
+
+def _cleanup_pairs() -> None:
+    now = _time.time()
+    expired = [k for k, v in _pending_pairs.items() if now - v["created_at"] > _PAIR_TTL_SECONDS]
+    for k in expired:
+        _pending_pairs.pop(k, None)
+
+
+class PairRequestIn(BaseModel):
+    device_name: str = Field(default="Android TV", max_length=64)
+
+
+@app.post("/api/pair/request")
+def pair_request(payload: PairRequestIn, request: Request):
+    client_host = request.client.host if request.client else ""
+    if not is_private_or_loopback(client_host):
+        raise HTTPException(403, "Pairing is restricted to local home network.")
+    _cleanup_pairs()
+    if len(_pending_pairs) >= _MAX_PENDING_PAIRS:
+        oldest_key = min(_pending_pairs.keys(), key=lambda k: _pending_pairs[k]["created_at"])
+        _pending_pairs.pop(oldest_key, None)
+    request_id = _secrets.token_urlsafe(16)
+    code = f"{_secrets.randbelow(900000) + 100000}"
+    _pending_pairs[request_id] = {
+        "request_id": request_id,
+        "code": code,
+        "device_name": payload.device_name.strip() or "Android TV",
+        "client_ip": client_host,
+        "status": "pending",
+        "created_at": _time.time(),
+    }
+    return {"request_id": request_id, "code": code, "expires_in": _PAIR_TTL_SECONDS}
+
+
+@app.get("/api/pair/pending")
+def pair_pending(request: Request):
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Pending pairing requests are restricted to host PC.")
+    _cleanup_pairs()
+    items = [
+        {
+            "request_id": v["request_id"],
+            "code": v["code"],
+            "device_name": v["device_name"],
+            "client_ip": v["client_ip"],
+            "expires_in": max(0, int(_PAIR_TTL_SECONDS - (_time.time() - v["created_at"]))),
+        }
+        for v in _pending_pairs.values()
+        if v["status"] == "pending"
+    ]
+    return {"requests": items}
+
+
+@app.post("/api/pair/{request_id}/approve")
+def pair_approve(request_id: str, request: Request):
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Only host PC can approve pairing.")
+    _cleanup_pairs()
+    item = _pending_pairs.get(request_id)
+    if not item or item["status"] != "pending":
+        raise HTTPException(404, "Pairing request expired or not found.")
+    item["status"] = "approved"
+    return {"ok": True}
+
+
+@app.post("/api/pair/{request_id}/reject")
+def pair_reject(request_id: str, request: Request):
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Only host PC can reject pairing.")
+    _cleanup_pairs()
+    item = _pending_pairs.get(request_id)
+    if item:
+        item["status"] = "rejected"
+    return {"ok": True}
+
+
+@app.get("/api/pair/status/{request_id}")
+def pair_status(request_id: str, request: Request):
+    client_host = request.client.host if request.client else ""
+    if not is_private_or_loopback(client_host):
+        raise HTTPException(403, "Restricted to local home network.")
+    _cleanup_pairs()
+    item = _pending_pairs.get(request_id)
+    if not item:
+        return {"status": "expired"}
+    if item["status"] == "approved":
+        token = get_settings().get("pairing_token", "")
+        # Single-use delivery: remove immediately so token cannot be replayed
+        _pending_pairs.pop(request_id, None)
+        return {"status": "approved", "pairing_token": token}
+    if item["status"] == "rejected":
+        _pending_pairs.pop(request_id, None)
+        return {"status": "rejected"}
+    return {"status": "pending"}
 
 
 @app.get("/api/pairing-token")
@@ -462,6 +574,6 @@ def api_save_settings(payload: Dict[str, Any]):
 if __name__ == "__main__":
     settings = get_settings()
     port = int(settings.get("port", "8096"))
-    print(f"CineLAN Server v{APP_VERSION} running at http://{get_local_ip()}:{port}")
+    print(f"My Movie Server v{APP_VERSION} running at http://{get_local_ip()}:{port}")
     print(f"Admin Dashboard (Host PC only): http://127.0.0.1:{port}")
     uvicorn.run(app, host="0.0.0.0", port=port)

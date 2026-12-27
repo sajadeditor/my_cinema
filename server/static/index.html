@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CineLAN Server v1.2.0 — پنل امن مدیریت</title>
+  <title>My Movie Server v2.0.0 — پنل امن مدیریت</title>
   <style>
     body { margin: 0; font-family: "Vazirmatn", "Segoe UI", Tahoma, sans-serif; background: #07080c; color: #f5f6fa; }
     .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px; }
@@ -21,13 +21,14 @@
     .ltr { direction: ltr; unicode-bidi: embed; font-family: monospace; }
     .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e2230; border: 1px solid rgba(255,255,255,0.15); padding: 10px 20px; border-radius: 999px; display: none; }
   </style>
+  <link rel="icon" type="image/png" href="/icon.png" />
 </head>
 <body>
   <div class="wrap">
     <div class="row" style="justify-content:space-between; margin-bottom:20px;">
       <div>
-        <h1 style="margin:0; font-size:22px;">CineLAN Server <span style="color:#f4c15d; font-size:13px;">v1.2.0 (Hardened)</span></h1>
-        <p id="addr" style="margin:4px 0 0; color:#9aa3b2; font-size:13px;">در حال دریافت وضعیت...</p>
+        <div class="row" style="gap:10px;"><img src="/icon.png" alt="My Movie" style="width:38px;height:38px;border-radius:10px;" /><h1 style="margin:0; font-size:22px;">My Movie Server <span style="color:#f4c15d; font-size:13px;">v2.0.0</span></h1>
+        </div><p id="addr" style="margin:4px 0 0; color:#9aa3b2; font-size:13px;">در حال دریافت وضعیت...</p>
       </div>
       <div class="row">
         <button class="btn-gold" id="btn-auto-sub">دانلود خودکار زیرنویس فارسی</button>
@@ -35,6 +36,7 @@
       </div>
     </div>
 
+    <div id="pair-requests-wrap"></div>
     <div class="kpis">
       <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">کل فیلم‌ها</span><b id="k-movies">0</b></div>
       <div class="kpi"><span style="color:#9aa3b2;font-size:12px;">بدون زیرنویس فارسی</span><b id="k-missing" style="color:#f4c15d;">0</b></div>
@@ -113,6 +115,72 @@
         delBtn.addEventListener('click', async () => {
           await fetch('/api/sources/' + encodeURIComponent(s.id), { method: 'DELETE' });
           toast('منبع حذف شد'); loadAll();
+
+    async function pollPairingRequests() {
+      try {
+        const res = await fetch('/api/pair/pending');
+        if (!res.ok) return;
+        const data = await res.json();
+        const wrap = document.getElementById('pair-requests-wrap');
+        if (!wrap) return;
+        while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+        (data.requests || []).forEach(req => {
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.style.border = '1px solid rgba(244,193,93,0.55)';
+          card.style.background = 'rgba(244,193,93,0.08)';
+          const row = document.createElement('div');
+          row.className = 'row';
+          row.style.justifyContent = 'space-between';
+          const info = document.createElement('div');
+          const title = document.createElement('div');
+          title.style.fontWeight = '700';
+          title.style.color = '#f4c15d';
+          title.textContent = 'درخواست اتصال از ' + req.device_name + ' (' + req.client_ip + ')';
+          const codeEl = document.createElement('div');
+          codeEl.className = 'ltr';
+          codeEl.style.fontSize = '28px';
+          codeEl.style.fontWeight = '800';
+          codeEl.style.letterSpacing = '6px';
+          codeEl.style.marginTop = '6px';
+          codeEl.textContent = req.code.slice(0,3) + ' ' + req.code.slice(3);
+          const hint = document.createElement('div');
+          hint.style.fontSize = '12px';
+          hint.style.color = '#cbd5e1';
+          hint.textContent = 'اگر این کد دقیقاً با کد نمایش‌داده‌شده روی تلویزیون یکی است، تایید کنید.';
+          info.appendChild(title);
+          info.appendChild(codeEl);
+          info.appendChild(hint);
+          const actions = document.createElement('div');
+          actions.className = 'row';
+          const btnOk = document.createElement('button');
+          btnOk.className = 'btn-w';
+          btnOk.textContent = 'تایید و ارسال توکن';
+          btnOk.addEventListener('click', async () => {
+            await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/approve', { method: 'POST' });
+            toast('دستگاه تایید شد و توکن به‌صورت خودکار ارسال گردید');
+            pollPairingRequests();
+          });
+          const btnNo = document.createElement('button');
+          btnNo.className = 'btn-del';
+          btnNo.textContent = 'رد';
+          btnNo.addEventListener('click', async () => {
+            await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/reject', { method: 'POST' });
+            toast('درخواست رد شد');
+            pollPairingRequests();
+          });
+          actions.appendChild(btnOk);
+          actions.appendChild(btnNo);
+          row.appendChild(info);
+          row.appendChild(actions);
+          card.appendChild(row);
+          wrap.appendChild(card);
+        });
+      } catch (_e) {}
+    }
+    pollPairingRequests();
+    setInterval(pollPairingRequests, 2500);
+
         });
         item.append(left, delBtn);
         box.appendChild(item);

@@ -11,6 +11,8 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
+data class PairSession(val requestId: String, val code: String, val expiresIn: Int)
+
 class ApiClient(var baseUrl: String, var pairingToken: String) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
@@ -26,6 +28,31 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
         return "$baseUrl$path?token=$enc"
     }
 
+    suspend fun requestPairing(deviceName: String = "Android TV"): PairSession = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("device_name", deviceName).toString().toRequestBody(jsonType)
+        val req = Request.Builder().url("$baseUrl/api/pair/request").post(body).build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
+            val obj = JSONObject(resp.body?.string() ?: "{}")
+            PairSession(
+                requestId = obj.getString("request_id"),
+                code = obj.getString("code"),
+                expiresIn = obj.optInt("expires_in", 300)
+            )
+        }
+    }
+
+    suspend fun checkPairingStatus(requestId: String): Pair<String, String?> = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url("$baseUrl/api/pair/status/$requestId").get().build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
+            val obj = JSONObject(resp.body?.string() ?: "{}")
+            val st = obj.optString("status", "pending")
+            val tok = if (obj.isNull("pairing_token")) null else obj.optString("pairing_token", "")
+            Pair(st, tok)
+        }
+    }
+
     suspend fun fetchMovies(): List<MovieItem> = withContext(Dispatchers.IO) {
         val req = authed(Request.Builder().url("$baseUrl/api/movies"))
         http.newCall(req).execute().use { resp ->
@@ -33,6 +60,12 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
             val arr = JSONArray(resp.body?.string() ?: "[]")
             List(arr.length()) { i -> parseMovie(arr.getJSONObject(i)) }
         }
+    }
+
+    suspend fun toggleFlag(movieId: Int, field: String, value: Boolean): Unit = withContext(Dispatchers.IO) {
+        val body = JSONObject().put(field, if (value) 1 else 0).toString().toRequestBody(jsonType)
+        val req = authed(Request.Builder().url("$baseUrl/api/movies/$movieId").patch(body))
+        http.newCall(req).execute().use { }
     }
 
     suspend fun searchPersianSubtitles(movieId: Int): List<SubSearchResult> = withContext(Dispatchers.IO) {

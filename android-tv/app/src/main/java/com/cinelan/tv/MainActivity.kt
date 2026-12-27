@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
         val slimLoader = ImageLoader.Builder(this)
             .diskCache {
                 DiskCache.Builder()
-                    .directory(cacheDir.resolve("cinelan_img"))
+                    .directory(cacheDir.resolve("mymovie_img"))
                     .maxSizeBytes(20L * 1024 * 1024)
                     .build()
             }
@@ -32,10 +32,12 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("cinelan_prefs", Context.MODE_PRIVATE)
         val savedUrl = prefs.getString("server_url", "http://192.168.1.4:8096") ?: "http://192.168.1.4:8096"
         val savedToken = prefs.getString("pairing_token", "") ?: ""
+        val savedUsbUri = prefs.getString("tv_usb_tree_uri", null)
 
         setContent {
             var serverUrl by remember { mutableStateOf(savedUrl) }
             var pairingToken by remember { mutableStateOf(savedToken) }
+            var usbTreeUri by remember { mutableStateOf(savedUsbUri) }
             var online by remember { mutableStateOf(false) }
             val client = remember(serverUrl, pairingToken) { ApiClient(serverUrl, pairingToken) }
 
@@ -51,6 +53,7 @@ class MainActivity : ComponentActivity() {
             CineLanTvApp(
                 apiClient = client,
                 serverOnline = online,
+                savedUsbTreeUri = usbTreeUri,
                 onSaveConnection = { newUrl, newToken ->
                     val cleanedUrl = newUrl.trim().trimEnd('/')
                     val cleanedToken = newToken.trim()
@@ -60,6 +63,10 @@ class MainActivity : ComponentActivity() {
                         .putString("server_url", cleanedUrl)
                         .putString("pairing_token", cleanedToken)
                         .apply()
+                },
+                onSaveUsbTreeUri = { uriStr ->
+                    usbTreeUri = uriStr
+                    prefs.edit().putString("tv_usb_tree_uri", uriStr).apply()
                 }
             )
         }
