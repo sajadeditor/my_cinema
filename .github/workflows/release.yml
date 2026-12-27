@@ -1,4 +1,4 @@
-name: Build & Release CineLAN
+name: Build & Release My Movie
 
 on:
   workflow_dispatch:
@@ -24,11 +24,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build Server EXE
+      - name: Build My Movie Server EXE
         working-directory: server
         run: |
           pip install -r requirements.txt pyinstaller
-          pyinstaller --noconfirm --onedir --name CineLAN_Server --add-data "static;static" app.py
+          if (Test-Path "..\assets\my_movie.ico") {
+            pyinstaller --noconfirm --onedir --name MyMovie_Server --icon "..\assets\my_movie.ico" --add-data "static;static" app.py
+          } else {
+            pyinstaller --noconfirm --onedir --name MyMovie_Server --add-data "static;static" app.py
+          }
 
       - name: Build Upgradeable Installer
         shell: cmd
@@ -39,12 +43,12 @@ jobs:
       - name: Checksum Windows Installer
         shell: pwsh
         run: |
-          $hash = (Get-FileHash Output/CineLAN_Setup.exe -Algorithm SHA256).Hash
-          "$hash  CineLAN_Setup.exe" | Out-File -Encoding ascii Output/CineLAN_Setup.exe.sha256
+          $hash = (Get-FileHash Output/MyMovie_Setup.exe -Algorithm SHA256).Hash
+          "$hash  MyMovie_Setup.exe" | Out-File -Encoding ascii Output/MyMovie_Setup.exe.sha256
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CineLAN-Windows-Setup
+          name: MyMovie-Windows-Setup
           path: Output/*
 
   build-android-tv:
@@ -66,19 +70,30 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Build Android TV APK
+      - name: Build Android TV APK (Release Signed if Secrets Configured)
         working-directory: android-tv
-        run: gradle assembleDebug --no-daemon -Pandroid.useAndroidX=true -Pandroid.nonTransitiveRClass=true
-
-      - name: Package & Checksum APK
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          MYMOVIE_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          MYMOVIE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          MYMOVIE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          mkdir -p release_apk
-          cp android-tv/app/build/outputs/apk/debug/app-debug.apk release_apk/app-debug.apk
-          cd release_apk && sha256sum app-debug.apk > app-debug.apk.sha256
+          mkdir -p ../release_apk
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > /tmp/mymovie.jks
+            export MYMOVIE_KEYSTORE_PATH=/tmp/mymovie.jks
+            gradle assembleRelease --no-daemon -Pandroid.useAndroidX=true -Pandroid.nonTransitiveRClass=true
+            cp app/build/outputs/apk/release/app-release.apk ../release_apk/MyMovie-TV.apk
+          else
+            echo "::warning::KEYSTORE_BASE64 secret not set — building debug APK."
+            gradle assembleDebug --no-daemon -Pandroid.useAndroidX=true -Pandroid.nonTransitiveRClass=true
+            cp app/build/outputs/apk/debug/app-debug.apk ../release_apk/MyMovie-TV.apk
+          fi
+          cd ../release_apk && sha256sum MyMovie-TV.apk > MyMovie-TV.apk.sha256
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CineLAN-Android-TV-APK
+          name: MyMovie-Android-TV-APK
           path: release_apk/*
 
   publish-release:
@@ -93,5 +108,5 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/CineLAN-Windows-Setup/*
-            dist/CineLAN-Android-TV-APK/*
+            dist/MyMovie-Windows-Setup/*
+            dist/MyMovie-Android-TV-APK/*
