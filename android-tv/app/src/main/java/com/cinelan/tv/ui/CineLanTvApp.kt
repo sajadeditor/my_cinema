@@ -1,17 +1,19 @@
 package com.cinelan.tv.ui
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,8 +28,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -54,18 +57,104 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private enum class TvTab(val label: String) {
-    HOME("خانه"),
-    BROWSE("دسته‌بندی"),
+    MOVIES("فیلم‌ها"),
+    SERIES("سریال‌ها"),
     LISTS("لیست‌های من"),
-    SOURCES("منابع و هارد"),
+    USB("هارد USB"),
     SETTINGS("تنظیمات")
 }
 
-private enum class ListSubTab(val label: String) {
-    FAV("مورد علاقه"),
-    LATER("برای روزهای بعد"),
-    WATCHED("دیده‌شده‌ها"),
-    CUSTOM("کالکشن‌های دلخواه")
+private val GOLD = Color(0xFFF4C15D)
+private val DARK = Color(0xFF06070B)
+private val SURFACE = Color(0xFF141822)
+
+@Composable
+private fun TvFocusablePill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val bg = when {
+        focused -> GOLD
+        selected -> Color.White
+        else -> Color(0x22FFFFFF)
+    }
+    val fg = if (focused || selected) Color(0xFF06070B) else Color.White
+    val borderColor = if (focused) Color.White else Color.Transparent
+    Box(
+        modifier = Modifier
+            .scale(if (focused) 1.07f else 1f)
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .border(if (focused) 3.dp else 0.dp, borderColor, RoundedCornerShape(50))
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun TvCard(
+    title: String,
+    subtitle: String,
+    posterUrl: String?,
+    badge: String,
+    badgeColor: Color,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .width(236.dp)
+            .height(133.dp)
+            .scale(if (focused) 1.07f else 1f)
+            .clip(RoundedCornerShape(14.dp))
+            .border(
+                width = if (focused) 3.5.dp else 1.dp,
+                color = if (focused) GOLD else Color(0x28FFFFFF),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .background(SURFACE)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable { onClick() }
+    ) {
+        if (posterUrl != null) {
+            AsyncImage(
+                model = remember(posterUrl) {
+                    ImageRequest.Builder(context).data(posterUrl).size(420, 236).crossfade(false).build()
+                },
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xD9050608))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        ) { Text(badge, color = badgeColor, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+
+        Box(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE050608))))
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Column {
+                Text(title, color = if (focused) GOLD else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, color = Color(0xFFCBD5E1), fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 private fun extractOctets(url: String): List<String> {
@@ -88,749 +177,383 @@ fun CineLanTvApp(
 
     var pcMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
     var usbMovies by remember { mutableStateOf<List<MovieItem>>(emptyList()) }
-    var sources by remember { mutableStateOf<List<SourceItem>>(emptyList()) }
-    var collections by remember { mutableStateOf<List<CollectionItem>>(emptyList()) }
-
-    var activeTab by remember { mutableStateOf(TvTab.HOME) }
-    var listSubTab by remember { mutableStateOf(ListSubTab.FAV) }
-    var selectedGenre by remember { mutableStateOf("همه") }
-    var srcFilter by remember { mutableStateOf("all") }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedCollectionId by remember { mutableStateOf<Int?>(null) }
-    var newCollectionName by remember { mutableStateOf("") }
-
-    var focused by remember { mutableStateOf<MovieItem?>(null) }
-    var detailMovie by remember { mutableStateOf<MovieItem?>(null) }
-    var showEditPanel by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(TvTab.MOVIES) }
+    var selectedMovie by remember { mutableStateOf<MovieItem?>(null) }
+    var selectedSeriesName by remember { mutableStateOf<String?>(null) }
+    var selectedSeason by remember { mutableStateOf(1) }
     var selectedPlayer by remember { mutableStateOf(ExternalPlayer.VLC) }
     var statusMsg by remember { mutableStateOf("") }
-    var showPairing by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
 
-    // 4-octet segmented IP editor
-    val initOctets = remember(apiClient.baseUrl) { extractOctets(apiClient.baseUrl) }
-    var o1 by remember(apiClient.baseUrl) { mutableStateOf(initOctets[0]) }
-    var o2 by remember(apiClient.baseUrl) { mutableStateOf(initOctets[1]) }
-    var o3 by remember(apiClient.baseUrl) { mutableStateOf(initOctets[2]) }
-    var o4 by remember(apiClient.baseUrl) { mutableStateOf(initOctets[3]) }
+    // Pairing state
+    val initOct = remember(apiClient.baseUrl) { extractOctets(apiClient.baseUrl) }
+    var o1 by remember(apiClient.baseUrl) { mutableStateOf(initOct[0]) }
+    var o2 by remember(apiClient.baseUrl) { mutableStateOf(initOct[1]) }
+    var o3 by remember(apiClient.baseUrl) { mutableStateOf(initOct[2]) }
+    var o4 by remember(apiClient.baseUrl) { mutableStateOf(initOct[3]) }
     var pairSession by remember { mutableStateOf<PairSession?>(null) }
     var pairError by remember { mutableStateOf("") }
-    var manualToken by remember(apiClient.pairingToken) { mutableStateOf(apiClient.pairingToken) }
-    var showManualToken by remember { mutableStateOf(false) }
+
+    // Pre-computed poster URL map (eliminates per-frame URL allocations!)
+    val posterUrls = remember(pcMovies, apiClient.baseUrl, apiClient.pairingToken) {
+        pcMovies.associate { it.id to apiClient.signedMediaUrl("/poster/${it.id}") }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = Color(0xFFF4C15D),
-        focusedBorderColor = Color(0xFFF4C15D),
-        unfocusedBorderColor = Color(0x55FFFFFF),
-        focusedContainerColor = Color(0xFF0E121B),
-        unfocusedContainerColor = Color(0xFF090C13),
-        focusedLabelColor = Color(0xFFF4C15D),
-        unfocusedLabelColor = Color(0xAAFFFFFF)
+        focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+        cursorColor = GOLD, focusedBorderColor = GOLD, unfocusedBorderColor = Color(0x66FFFFFF),
+        focusedContainerColor = Color(0xFF0E121B), unfocusedContainerColor = Color(0xFF0A0D14),
+        focusedLabelColor = GOLD, unfocusedLabelColor = Color(0xAAFFFFFF)
     )
 
-    val allMovies = remember(pcMovies, usbMovies) { pcMovies + usbMovies }
+    fun buildIpUrl() = "http://${o1.ifBlank{"192"}}.${o2.ifBlank{"168"}}.${o3.ifBlank{"1"}}.${o4.ifBlank{"4"}}:8096"
 
-    fun buildIpUrl(): String {
-        val a = o1.trim().filter { it.isDigit() }.ifBlank { "192" }
-        val b = o2.trim().filter { it.isDigit() }.ifBlank { "168" }
-        val c = o3.trim().filter { it.isDigit() }.ifBlank { "1" }
-        val d = o4.trim().filter { it.isDigit() }.ifBlank { "4" }
-        return "http://$a.$b.$c.$d:8096"
-    }
-
-    fun scanLocalUsbAuto() {
+    fun scanUsb() {
         scope.launch {
-            statusMsg = "در حال اسکن حافظه و هارد اکسترنال تلویزیون..."
-            val directList = LocalUsbScanner.scanMediaStoreAndMounts(context)
-            val treeList = if (!savedUsbTreeUri.isNullOrBlank()) {
-                LocalUsbScanner.scanTree(context, Uri.parse(savedUsbTreeUri))
-            } else emptyList()
-            usbMovies = (directList + treeList).distinctBy { it.filePath }
-            statusMsg = if (usbMovies.isEmpty()) "ویدیویی روی هارد متصل به تلویزیون پیدا نشد" else "${usbMovies.size} ویدیو از هارد تلویزیون پیدا شد"
+            val direct = LocalUsbScanner.scanMediaStoreAndMounts(context)
+            val tree = if (!savedUsbTreeUri.isNullOrBlank()) LocalUsbScanner.scanTree(context, Uri.parse(savedUsbTreeUri)) else emptyList()
+            usbMovies = (direct + tree).distinctBy { it.filePath }
         }
     }
 
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scanLocalUsbAuto() else statusMsg = "برای خواندن هارد اکسترنال مجوز لازم است"
-    }
-
-    val usbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            onSaveUsbTreeUri(uri.toString())
-            scanLocalUsbAuto()
-        }
-    }
-
-    fun openUsbSafe() {
-        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) scanLocalUsbAuto()
-        else try { permLauncher.launch(perm) } catch (_: Exception) { scanLocalUsbAuto() }
-    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) scanUsb() }
 
     fun reloadPc() {
         scope.launch {
             try {
                 if (apiClient.pairingToken.isBlank()) {
-                    statusMsg = "برای اتصال به کامپیوتر وارد تب تنظیمات شوید و کد تایید ۶ رقمی ارسال کنید"
+                    activeTab = TvTab.SETTINGS
+                    statusMsg = "برای اتصال به کامپیوتر کد تایید ۶ رقمی ارسال کنید"
                     return@launch
                 }
                 pcMovies = apiClient.fetchMovies()
-                sources = apiClient.fetchSources()
-                collections = apiClient.fetchCollections()
-                if (initialMovieId != null && focused == null) {
-                    focused = pcMovies.firstOrNull { it.id == initialMovieId } ?: pcMovies.firstOrNull()
-                } else if (focused == null && pcMovies.isNotEmpty()) {
-                    focused = pcMovies.first()
-                }
                 statusMsg = ""
+                if (initialMovieId != null && selectedMovie == null) {
+                    selectedMovie = pcMovies.firstOrNull { it.id == initialMovieId }
+                }
                 TvChannelHelper.syncHomeChannel(context, apiClient, pcMovies)
             } catch (e: Exception) {
-                val msg = e.message ?: ""
-                statusMsg = when {
-                    msg.contains("HTTP 401") -> {
-                        showPairing = true
-                        "نیاز به تایید دستگاه با کد ۶ رقمی"
-                    }
-                    msg.contains("HTTP 403") -> "دسترسی فقط از شبکه خانگی مجاز است"
-                    else -> "سرور کامپیوتر در دسترس نیست (${apiClient.baseUrl})"
-                }
+                statusMsg = "عدم دسترسی به سرور (${apiClient.baseUrl})"
             }
         }
     }
 
     LaunchedEffect(apiClient.baseUrl, apiClient.pairingToken) { reloadPc() }
-    LaunchedEffect(Unit) { openUsbSafe() }
+    LaunchedEffect(Unit) {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) scanUsb()
+        else try { permLauncher.launch(perm) } catch (_: Exception) {}
+    }
 
     LaunchedEffect(pairSession) {
         val ps = pairSession ?: return@LaunchedEffect
-        val targetUrl = buildIpUrl()
-        val tempClient = ApiClient(targetUrl, "")
+        val url = buildIpUrl()
+        val temp = ApiClient(url, "")
         while (true) {
             delay(2000)
             try {
-                val (st, tok) = tempClient.checkPairingStatus(ps.requestId)
+                val (st, tok) = temp.checkPairingStatus(ps.requestId)
                 if (st == "approved" && !tok.isNullOrBlank()) {
-                    pairSession = null
-                    showPairing = false
-                    pairError = ""
-                    onSaveConnection(targetUrl, tok)
-                    statusMsg = "جفت‌سازی انجام شد!"
-                    break
+                    pairSession = null; onSaveConnection(url, tok); activeTab = TvTab.MOVIES; break
                 } else if (st == "rejected" || st == "expired") {
-                    pairSession = null
-                    pairError = if (st == "rejected") "درخواست رد شد" else "کد منقضی شد؛ دوباره امتحان کنید"
-                    break
+                    pairSession = null; pairError = "درخواست رد یا منقضی شد"; break
                 }
             } catch (_: Exception) {}
         }
     }
 
-    @Composable
-    fun MovieTile(m: MovieItem, onClick: () -> Unit, widthDp: Int = 228) {
-        val isSel = focused?.id == m.id && focused?.sourceType == m.sourceType
-        Box(
-            modifier = Modifier
-                .width(widthDp.dp)
-                .height((widthDp * 9 / 16).dp)
-                .clip(RoundedCornerShape(16.dp))
-                .border(if (isSel) 2.dp else 1.dp, if (isSel) Color.White else Color(0x1FFFFFFF), RoundedCornerShape(16.dp))
-                .background(Color(0xFF0F1118))
-                .alpha(if (m.available) 1f else 0.45f)
-                .clickable { onClick() }
-        ) {
-            if (m.sourceType != "tv_usb") {
-                val url = apiClient.signedMediaUrl("/poster/${m.id}")
-                AsyncImage(
-                    model = remember(url) { ImageRequest.Builder(context).data(url).size(456, 256).crossfade(false).build() },
-                    contentDescription = m.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1A2234), Color(0xFF0C1018)))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(m.quality, color = Color(0x99F4C15D), fontSize = 20.sp, fontWeight = FontWeight.Black)
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xCC050608))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = if (m.sourceType == "tv_usb") "USB TV" else m.sourceName,
-                    color = if (m.available) Color(0xFF34D399) else Color(0xFFF87171),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6050608))))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Column {
-                    Text(m.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (m.progress in 1..99) {
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
-                            Box(Modifier.fillMaxWidth(m.progress / 100f).height(3.dp).background(Color(0xFFF4C15D)))
-                        }
-                    }
-                }
-            }
+    // Hardware TV Remote BACK button handling
+    BackHandler(enabled = selectedMovie != null || selectedSeriesName != null || showEdit) {
+        when {
+            showEdit -> showEdit = false
+            selectedMovie != null -> selectedMovie = null
+            selectedSeriesName != null -> selectedSeriesName = null
         }
     }
 
+    val moviesOnly = remember(pcMovies) { pcMovies.filter { it.mediaType != "series" } }
+    val seriesGroups = remember(pcMovies) {
+        pcMovies.filter { it.mediaType == "series" }
+            .groupBy { it.seriesName.ifBlank { it.title } }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(modifier = Modifier.fillMaxSize().background(Color(0xFF050608))) {
-            // Dynamic Ambient Backdrop
-            val bgPoster = focused?.let { if (it.sourceType == "tv_usb") null else apiClient.signedMediaUrl("/poster/${it.id}") }
-            if (bgPoster != null) {
-                AsyncImage(
-                    model = remember(bgPoster) { ImageRequest.Builder(context).data(bgPoster).size(320, 180).crossfade(true).build() },
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(0.30f)
-                )
-            }
+        Box(modifier = Modifier.fillMaxSize().background(DARK)) {
+            // Static ultra-light gradient backdrop (60fps zero lag on all TV GPUs!)
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color(0xBB050608), Color(0x99050608), Color(0xFA050608)))
+                    Brush.radialGradient(listOf(Color(0x22F4C15D), Color.Transparent), radius = 900f)
                 )
             )
 
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 18.dp)) {
-                // Floating Liquid-Glass Top Navigation (tvOS style)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Image(
-                            painter = painterResource(id = R.mipmap.ic_launcher),
-                            contentDescription = "My Movie",
-                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
-                        )
-                        Text("My Movie", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
-                        Text("HOME", color = Color(0x66FFFFFF), fontSize = 10.sp)
-                    }
+            // ==================== DEDICATED FULL MOVIE / EPISODE DETAIL PAGE ====================
+            val dm = selectedMovie
+            if (dm != null) {
+                var eTitle by remember(dm.id) { mutableStateOf(dm.title) }
+                var eType by remember(dm.id) { mutableStateOf(dm.mediaType) }
+                var eSeries by remember(dm.id) { mutableStateOf(dm.seriesName) }
+                var eSeason by remember(dm.id) { mutableStateOf(dm.seasonNumber?.toString() ?: "1") }
+                var eEpisode by remember(dm.id) { mutableStateOf(dm.episodeNumber?.toString() ?: "1") }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0x14FFFFFF))
-                            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                Row(Modifier.fillMaxSize().padding(34.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    // Poster
+                    Box(
+                        Modifier.width(340.dp).height(192.dp).clip(RoundedCornerShape(18.dp))
+                            .border(2.dp, Color(0x33FFFFFF), RoundedCornerShape(18.dp)).background(SURFACE)
                     ) {
-                        TvTab.values().forEach { tab ->
-                            val sel = tab == activeTab
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (sel) Color.White else Color.Transparent)
-                                    .clickable { activeTab = tab }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    color = if (sel) Color(0xFF090B10) else Color(0xFFD1D5DB),
-                                    fontSize = 12.sp,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium
-                                )
-                            }
+                        val pu = posterUrls[dm.id]
+                        if (pu != null && dm.sourceType != "tv_usb") {
+                            AsyncImage(pu, dm.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0x14FFFFFF))
-                            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (serverOnline) Color(0xFF34D399) else Color(0xFFF87171)))
-                        Text(selectedPlayer.label.substringBefore(" "), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    // Details & Remote-Friendly Actions
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(dm.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            listOfNotNull(
+                                dm.sourceName,
+                                if (dm.available) "آنلاین" else "آفلاین",
+                                dm.year?.toString(),
+                                dm.quality.ifBlank { null },
+                                if (dm.hasPersianSub) "زیرنویس فارسی دارد" else "بدون زیرنویس فارسی"
+                            ).joinToString("  •  "),
+                            color = GOLD, fontSize = 13.sp
+                        )
+                        Text(dm.overview.ifBlank { "خلاصه داستانی ثبت نشده است." }, color = Color(0xFFD1D5DB), fontSize = 14.sp, lineHeight = 22.sp)
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvFocusablePill("▶ شروع پخش (${selectedPlayer.label.substringBefore(" ")})", selected = true) {
+                                val vUrl = if (dm.sourceType == "tv_usb") dm.filePath else apiClient.signedMediaUrl("/stream/${dm.id}")
+                                val sub = dm.subtitles.firstOrNull { it.language == "fa" } ?: dm.subtitles.firstOrNull()
+                                val sUrl = if (dm.sourceType == "tv_usb") null else sub?.let { apiClient.signedMediaUrl("/subtitle/${it.id}") }
+                                ExternalPlayerLauncher.play(context, vUrl, sUrl, dm.title, selectedPlayer)
+                            }
+                            TvFocusablePill("بازگشت", selected = false) { selectedMovie = null; showEdit = false }
+                        }
+
+                        if (dm.sourceType != "tv_usb") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TvFocusablePill(if (dm.favorite) "❤ علاقه‌مندی" else "♡ علاقه‌مندی", dm.favorite) {
+                                    scope.launch { apiClient.patchMovie(dm.id, JSONObject().put("favorite", if (dm.favorite) 0 else 1)); reloadPc(); selectedMovie = dm.copy(favorite = !dm.favorite) }
+                                }
+                                TvFocusablePill("دیده‌شده", dm.watched) {
+                                    scope.launch { apiClient.patchMovie(dm.id, JSONObject().put("watched", if (dm.watched) 0 else 1)); reloadPc(); selectedMovie = dm.copy(watched = !dm.watched) }
+                                }
+                                TvFocusablePill("زیرنویس فارسی", false) {
+                                    scope.launch {
+                                        val hits = apiClient.searchPersianSubtitles(dm.id)
+                                        if (hits.isNotEmpty()) { apiClient.downloadPersianSubtitle(dm.id, hits.first().fileId); statusMsg = "زیرنویس فارسی دانلود شد"; reloadPc() }
+                                    }
+                                }
+                                TvFocusablePill("ویرایش / سریال", showEdit) { showEdit = !showEdit }
+                            }
+                        }
+
+                        if (showEdit) {
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SURFACE).padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("تغییر نوع به فیلم / سریال و شماره فصل و قسمت", color = GOLD, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TvFocusablePill("فیلم", eType != "series") { eType = "movie" }
+                                    TvFocusablePill("سریال", eType == "series") { eType = "series" }
+                                }
+                                OutlinedTextField(eTitle, { eTitle = it }, label = { Text("عنوان") }, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                                if (eType == "series") {
+                                    OutlinedTextField(eSeries, { eSeries = it }, label = { Text("نام سریال") }, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(eSeason, { eSeason = it.filter { c -> c.isDigit() } }, label = { Text("فصل") }, colors = fieldColors, modifier = Modifier.weight(1f))
+                                        OutlinedTextField(eEpisode, { eEpisode = it.filter { c -> c.isDigit() } }, label = { Text("قسمت") }, colors = fieldColors, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                                TvFocusablePill("ذخیره تغییرات", selected = true) {
+                                    scope.launch {
+                                        val obj = JSONObject().put("title", eTitle).put("media_type", eType).put("series_name", eSeries)
+                                        eSeason.toIntOrNull()?.let { obj.put("season_number", it) }
+                                        eEpisode.toIntOrNull()?.let { obj.put("episode_number", it) }
+                                        apiClient.patchMovie(dm.id, obj)
+                                        showEdit = false; selectedMovie = null; reloadPc()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+            } else if (selectedSeriesName != null) {
+                // ==================== DEDICATED SERIES / SEASONS / EPISODES PAGE ====================
+                val episodes = seriesGroups[selectedSeriesName].orEmpty()
+                val seasons = episodes.map { it.seasonNumber ?: 1 }.distinct().sorted()
+                val currentSeason = if (selectedSeason in seasons) selectedSeason else seasons.firstOrNull() ?: 1
+                val seasonEps = episodes.filter { (it.seasonNumber ?: 1) == currentSeason }.sortedBy { it.episodeNumber ?: 0 }
 
-                Spacer(Modifier.height(16.dp))
+                Column(Modifier.fillMaxSize().padding(30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(selectedSeriesName ?: "", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                        TvFocusablePill("بازگشت به سریال‌ها", selected = false) { selectedSeriesName = null }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(seasons) { s ->
+                            TvFocusablePill("فصل $s", selected = s == currentSeason) { selectedSeason = s }
+                        }
+                    }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(seasonEps, key = { it.id }) { ep ->
+                            var epFocused by remember { mutableStateOf(false) }
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (epFocused) Color(0x33F4C15D) else SURFACE)
+                                    .border(if (epFocused) 2.5.dp else 1.dp, if (epFocused) GOLD else Color(0x22FFFFFF), RoundedCornerShape(14.dp))
+                                    .onFocusChanged { epFocused = it.isFocused }
+                                    .focusable()
+                                    .clickable { selectedMovie = ep }
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("قسمت ${ep.episodeNumber ?: 1} — ${ep.title}", color = if (epFocused) GOLD else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Text(if (ep.hasPersianSub) "دارای زیرنویس فارسی" else "بدون زیرنویس فارسی", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                }
+                                Text("جزئیات و پخش ←", color = GOLD, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else {
+                // ==================== MAIN SHELL WITH HIGH-CONTRAST D-PAD TABS ====================
+                Column(Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Image(painterResource(R.mipmap.ic_launcher), "My Movie", Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
+                            Text("My Movie", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TvTab.values().forEach { tab ->
+                                TvFocusablePill(tab.label, selected = tab == activeTab) { activeTab = tab }
+                            }
+                        }
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (serverOnline) Color(0xFF34D399) else Color(0xFFF87171)))
+                    }
 
-                when (activeTab) {
-                    // ==================== TAB 1: HOME ====================
-                    TvTab.HOME -> {
-                        val scroll = rememberScrollState()
-                        Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            focused?.let { m ->
-                                Column(Modifier.fillMaxWidth(0.75f)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            Modifier.clip(RoundedCornerShape(50))
-                                                .background(if (m.available) Color(0x2834D399) else Color(0x28F87171))
-                                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                                        ) {
-                                            Text("${m.sourceName} • ${if (m.available) "آنلاین" else "آفلاین"}", color = if (m.available) Color(0xFF34D399) else Color(0xFFF87171), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Text(
-                                            listOfNotNull(m.year?.toString(), m.quality.ifBlank { null }, if (m.rating.isNotBlank()) "★ ${m.rating}" else null).joinToString("  •  "),
-                                            color = Color(0xFFF4C15D), fontSize = 12.sp
+                    if (statusMsg.isNotBlank()) {
+                        Text(statusMsg, color = GOLD, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    when (activeTab) {
+                        TvTab.MOVIES -> {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(230.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(moviesOnly, key = { it.id }) { m ->
+                                    TvCard(
+                                        title = m.title,
+                                        subtitle = listOfNotNull(m.year?.toString(), m.quality.ifBlank { null }).joinToString(" • "),
+                                        posterUrl = posterUrls[m.id],
+                                        badge = if (m.available) m.sourceName else "آفلاین",
+                                        badgeColor = if (m.available) Color(0xFF34D399) else Color(0xFFF87171),
+                                        onClick = { selectedMovie = m }
+                                    )
+                                }
+                            }
+                        }
+                        TvTab.SERIES -> {
+                            val entries = seriesGroups.entries.toList()
+                            if (entries.isEmpty()) {
+                                Text("هنوز سریالی شناسایی نشده است. نام فایل‌هایی مثل S01E01 خودکار تشخیص داده می‌شوند یا از صفحه جزئیات هر ویدیو، نوع آن را روی «سریال» بگذارید.", color = Color(0xFFCBD5E1), fontSize = 14.sp)
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(230.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(entries, key = { it.key }) { (name, eps) ->
+                                        val seasonCount = eps.map { it.seasonNumber ?: 1 }.distinct().size
+                                        TvCard(
+                                            title = name,
+                                            subtitle = "$seasonCount فصل • ${eps.size} قسمت",
+                                            posterUrl = eps.firstOrNull()?.let { posterUrls[it.id] },
+                                            badge = "سریال",
+                                            badgeColor = Color(0xFF7DD3FC),
+                                            onClick = { selectedSeriesName = name; selectedSeason = eps.firstOrNull()?.seasonNumber ?: 1 }
                                         )
                                     }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(m.title, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (m.overview.isNotBlank()) {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(m.overview, color = Color(0xCCCBD5E1), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Spacer(Modifier.height(14.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Button(
-                                            onClick = {
-                                                val vUrl = if (m.sourceType == "tv_usb") m.filePath else apiClient.signedMediaUrl("/stream/${m.id}")
-                                                val sub = m.subtitles.firstOrNull { it.language == "fa" } ?: m.subtitles.firstOrNull()
-                                                val sUrl = if (m.sourceType == "tv_usb") null else sub?.let { apiClient.signedMediaUrl("/subtitle/${it.id}") }
-                                                ExternalPlayerLauncher.play(context, vUrl, sUrl, m.title, selectedPlayer)
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF07090D)),
-                                            shape = RoundedCornerShape(50)
-                                        ) { Text("▶ پخش با ${selectedPlayer.label.substringBefore(" ")}", fontWeight = FontWeight.Bold) }
-
-                                        OutlinedButton(
-                                            onClick = { detailMovie = m; showEditPanel = false },
-                                            shape = RoundedCornerShape(50)
-                                        ) { Text("جزئیات و زیرنویس", color = Color.White) }
-
-                                        if (m.sourceType != "tv_usb") {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        apiClient.patchMovie(m.id, JSONObject().put("favorite", if (m.favorite) 0 else 1))
-                                                        reloadPc()
-                                                    }
-                                                },
-                                                shape = CircleShape,
-                                                contentPadding = PaddingValues(0.dp),
-                                                modifier = Modifier.size(40.dp)
-                                            ) { Text(if (m.favorite) "❤" else "♡", color = if (m.favorite) Color(0xFFF87171) else Color.White) }
-
-                                            OutlinedButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        apiClient.patchMovie(m.id, JSONObject().put("watch_later", if (m.watchLater) 0 else 1))
-                                                        reloadPc()
-                                                    }
-                                                },
-                                                shape = CircleShape,
-                                                contentPadding = PaddingValues(0.dp),
-                                                modifier = Modifier.size(40.dp)
-                                            ) { Text("🔖", color = if (m.watchLater) Color(0xFFF4C15D) else Color.White) }
-                                        }
-                                    }
-                                }
-                            } ?: Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(statusMsg.ifBlank { "کتالوگ خالی است — به کامپیوتر متصل شوید یا هارد USB را اسکن کنید" }, color = Color(0xFFCBD5E1), fontSize = 14.sp)
-                                Button(onClick = { showPairing = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4C15D), contentColor = Color(0xFF090B10)), shape = RoundedCornerShape(50)) {
-                                    Text("اتصال به کامپیوتر", fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            val continueList = allMovies.filter { it.progress in 1..99 }
-                            if (continueList.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("ادامه تماشا", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        items(continueList, key = { "c_${it.sourceType}_${it.id}" }) { m ->
-                                            MovieTile(m, onClick = { focused = m })
-                                        }
-                                    }
-                                }
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("کتابخانه یکپارچه (کامپیوتر و هارد اکسترنال)", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    items(allMovies, key = { "a_${it.sourceType}_${it.id}" }) { m ->
-                                        MovieTile(m, onClick = { focused = m })
-                                    }
                                 }
                             }
                         }
-                    }
-
-                    // ==================== TAB 2: BROWSE & GENRES ====================
-                    TvTab.BROWSE -> {
-                        val genres = remember(allMovies) {
-                            listOf("همه") + allMovies.flatMap { it.genres.split(",", "،") }.map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                        }
-                        val filtered = allMovies.filter { m ->
-                            val gOk = selectedGenre == "همه" || m.genres.contains(selectedGenre, ignoreCase = true)
-                            val qOk = searchQuery.isBlank() || m.title.contains(searchQuery, true) || m.originalTitle.contains(searchQuery, true)
-                            val sOk = when (srcFilter) {
-                                "pc" -> m.sourceType == "pc"
-                                "hdd" -> m.sourceType == "hdd"
-                                "tv_usb" -> m.sourceType == "tv_usb"
-                                "sub" -> m.hasPersianSub
-                                "unwatched" -> !m.watched
-                                else -> true
-                            }
-                            gOk && qOk && sOk
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("مرور و دسته‌بندی", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    label = { Text("جستجوی فیلم...") },
-                                    singleLine = true,
-                                    colors = fieldColors,
-                                    modifier = Modifier.width(260.dp)
-                                )
-                            }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(genres) { g ->
-                                    val sel = g == selectedGenre
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(50))
-                                            .background(if (sel) Color(0xFFF4C15D) else Color(0x18FFFFFF))
-                                            .clickable { selectedGenre = g }
-                                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                                    ) { Text(g, color = if (sel) Color(0xFF0A0C10) else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("all" to "همه منابع", "pc" to "کامپیوتر", "hdd" to "هارد PC", "tv_usb" to "هارد USB TV", "sub" to "زیرنویس فارسی", "unwatched" to "دیده‌نشده").forEach { (k, lbl) ->
-                                    val sel = srcFilter == k
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(50))
-                                            .background(if (sel) Color.White else Color(0x14FFFFFF))
-                                            .clickable { srcFilter = k }
-                                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                                    ) { Text(lbl, color = if (sel) Color(0xFF0A0C10) else Color(0xFFD1D5DB), fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                                }
-                            }
+                        TvTab.LISTS -> {
+                            val favs = pcMovies.filter { it.favorite || it.watchLater }
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(210.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                columns = GridCells.Adaptive(230.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                items(filtered, key = { "b_${it.sourceType}_${it.id}" }) { m ->
-                                    MovieTile(m, onClick = { detailMovie = m; showEditPanel = false }, widthDp = 210)
+                                items(favs, key = { it.id }) { m ->
+                                    TvCard(m.title, if (m.favorite) "مورد علاقه" else "برای بعد", posterUrls[m.id], m.sourceName, GOLD) { selectedMovie = m }
                                 }
                             }
                         }
-                    }
-
-                    // ==================== TAB 3: PERSONAL LISTS & COLLECTIONS ====================
-                    TvTab.LISTS -> {
-                        val listMovies = when (listSubTab) {
-                            ListSubTab.FAV -> allMovies.filter { it.favorite }
-                            ListSubTab.LATER -> allMovies.filter { it.watchLater }
-                            ListSubTab.WATCHED -> allMovies.filter { it.watched }
-                            ListSubTab.CUSTOM -> if (selectedCollectionId == null) emptyList() else allMovies.filter { it.collectionIds.contains(selectedCollectionId) }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-                            Text("لیست‌های من", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ListSubTab.values().forEach { t ->
-                                    val sel = t == listSubTab
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(50))
-                                            .background(if (sel) Color.White else Color(0x18FFFFFF))
-                                            .clickable { listSubTab = t }
-                                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                                    ) { Text(t.label, color = if (sel) Color(0xFF0A0C10) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                                }
-                            }
-                            if (listSubTab == ListSubTab.CUSTOM) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(collections, key = { it.id }) { c ->
-                                            val sel = selectedCollectionId == c.id
-                                            Box(
-                                                Modifier.clip(RoundedCornerShape(50))
-                                                    .background(if (sel) Color(0xFFF4C15D) else Color(0x18FFFFFF))
-                                                    .clickable { selectedCollectionId = c.id }
-                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) { Text("${c.name} (${c.movieCount})", color = if (sel) Color(0xFF0A0C10) else Color.White, fontSize = 12.sp) }
-                                        }
-                                    }
-                                    OutlinedTextField(
-                                        value = newCollectionName,
-                                        onValueChange = { newCollectionName = it },
-                                        label = { Text("کالکشن جدید") },
-                                        singleLine = true,
-                                        colors = fieldColors,
-                                        modifier = Modifier.width(180.dp)
-                                    )
-                                    Button(
-                                        onClick = {
-                                            if (newCollectionName.isNotBlank()) {
-                                                scope.launch {
-                                                    apiClient.createCollection(newCollectionName.trim())
-                                                    newCollectionName = ""
-                                                    reloadPc()
-                                                }
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0A0C10)),
-                                        shape = RoundedCornerShape(50)
-                                    ) { Text("ساخت") }
-                                }
+                        TvTab.USB -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                TvFocusablePill("اسکن مجدد هارد USB", selected = true) { scanUsb() }
                             }
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(210.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                columns = GridCells.Adaptive(230.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                items(listMovies, key = { "l_${it.sourceType}_${it.id}" }) { m ->
-                                    MovieTile(m, onClick = { detailMovie = m; showEditPanel = false }, widthDp = 210)
+                                items(usbMovies, key = { it.id }) { m ->
+                                    TvCard(m.title, m.quality, null, "USB TV", Color(0xFF34D399)) { selectedMovie = m }
                                 }
                             }
                         }
-                    }
-
-                    // ==================== TAB 4: SOURCES & EXTERNAL HDD ====================
-                    TvTab.SOURCES -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column {
-                                    Text("منابع ذخیره‌سازی", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                                    Text("نمای یکپارچه کامپیوتر، هارد اکسترنال PC و هارد USB متصل به تلویزیون", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { openUsbSafe() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4C15D), contentColor = Color(0xFF0A0C10)), shape = RoundedCornerShape(50)) {
-                                        Text("اسکن هارد USB تلویزیون", fontWeight = FontWeight.Bold)
-                                    }
-                                    OutlinedButton(onClick = {
-                                        try { usbPicker.launch(null) } catch (_: Exception) { openUsbSafe() }
-                                    }, shape = RoundedCornerShape(50)) { Text("انتخاب دستی پوشه", color = Color.White) }
-                                }
-                            }
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(2),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                item {
-                                    Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x14FFFFFF)).border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp)) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("هارد اکسترنال متصل به تلویزیون", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            Text("${usbMovies.size} ویدیو شناسایی شده", color = Color(0xFFF4C15D), fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                                items(sources, key = { it.id }) { s ->
-                                    Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x14FFFFFF)).border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp)) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(s.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                            Text(if (s.sourceType == "hdd") "هارد اکسترنال کامپیوتر" else "پوشه کامپیوتر", color = Color(0xFF34D399), fontSize = 11.sp)
-                                            Text(s.path, color = Color(0xFF94A3B8), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ==================== TAB 5: SETTINGS & PLAYERS ====================
-                    TvTab.SETTINGS -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("تنظیمات پخش و اتصال", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x14FFFFFF)).border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("پلیر پیش‌فرض برای پخش مستقیم", color = Color(0xFFF4C15D), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        TvTab.SETTINGS -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("انتخاب پلیر پیش‌فرض", color = GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     ExternalPlayer.values().forEach { p ->
-                                        val sel = p == selectedPlayer
-                                        Box(
-                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                                .background(if (sel) Color.White else Color(0x14FFFFFF))
-                                                .clickable { selectedPlayer = p }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                        ) { Text(p.label, color = if (sel) Color(0xFF0A0C10) else Color.White, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) }
+                                        TvFocusablePill(p.label.substringBefore(" "), selected = p == selectedPlayer) { selectedPlayer = p }
                                     }
                                 }
-                                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color(0x14FFFFFF)).border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("اتصال به سرور کامپیوتر", color = Color(0xFF34D399), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("آدرس فعلی: ${apiClient.baseUrl}", color = Color(0xFFCBD5E1), fontSize = 12.sp)
-                                    Text("سقف کش روی تلویزیون: ۲۰ MB (ذخیره اصلی روی کامپیوتر)", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                                    Button(onClick = { showPairing = true }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4C15D), contentColor = Color(0xFF0A0C10)), shape = RoundedCornerShape(50)) {
-                                        Text("تغییر IP یا جفت‌سازی با کد ۶ رقمی", fontWeight = FontWeight.Bold)
-                                    }
-                                    OutlinedButton(onClick = {
-                                        try { context.cacheDir.resolve("mymovie_img").deleteRecursively(); statusMsg = "کش موقت پاکسازی شد" } catch (_: Exception) {}
-                                    }, shape = RoundedCornerShape(50)) { Text("پاکسازی کش موقت", color = Color.White) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ==================== CINEMATIC DETAIL & EDIT MODAL ====================
-            detailMovie?.let { dm ->
-                var eTitle by remember(dm.id) { mutableStateOf(dm.title) }
-                var eEn by remember(dm.id) { mutableStateOf(dm.originalTitle) }
-                var eYear by remember(dm.id) { mutableStateOf(dm.year?.toString() ?: "") }
-                var eRating by remember(dm.id) { mutableStateOf(dm.rating) }
-                var eOverview by remember(dm.id) { mutableStateOf(dm.overview) }
-
-                AlertDialog(
-                    onDismissRequest = { detailMovie = null },
-                    containerColor = Color(0xFF0C0E14),
-                    titleContentColor = Color.White,
-                    textContentColor = Color(0xFFE2E8F0),
-                    title = { Text(dm.title, fontWeight = FontWeight.Black) },
-                    text = {
-                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("${dm.sourceName} • ${if (dm.available) "آنلاین" else "آفلاین"} • ${dm.quality}", color = Color(0xFFF4C15D), fontSize = 11.sp)
-                            Text(dm.overview.ifBlank { "خلاصه داستانی ثبت نشده است." }, fontSize = 12.sp, color = Color(0xFFCBD5E1))
-                            if (dm.sourceType != "tv_usb") {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick = { scope.launch { apiClient.patchMovie(dm.id, JSONObject().put("favorite", if (dm.favorite) 0 else 1)); reloadPc() } }) { Text(if (dm.favorite) "❤ علاقه‌مندی" else "♡ علاقه‌مندی", fontSize = 11.sp, color = Color.White) }
-                                    OutlinedButton(onClick = { scope.launch { apiClient.patchMovie(dm.id, JSONObject().put("watch_later", if (dm.watchLater) 0 else 1)); reloadPc() } }) { Text("بعدی", fontSize = 11.sp, color = if (dm.watchLater) Color(0xFFF4C15D) else Color.White) }
-                                    OutlinedButton(onClick = { scope.launch { apiClient.patchMovie(dm.id, JSONObject().put("watched", if (dm.watched) 0 else 1)); reloadPc() } }) { Text("دیده‌شده", fontSize = 11.sp, color = if (dm.watched) Color(0xFF34D399) else Color.White) }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { showEditPanel = !showEditPanel }) { Text("ویرایش دستی / کالکشن", color = Color(0xFFF4C15D), fontSize = 12.sp) }
-                                    TextButton(onClick = { scope.launch { apiClient.fetchTmdbMetadata(dm.id); reloadPc(); detailMovie = null } }) { Text("✨ دریافت آنلاین TMDb", color = Color(0xFF7DD3FC), fontSize = 12.sp) }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            val hits = apiClient.searchPersianSubtitles(dm.id)
-                                            if (hits.isNotEmpty()) { apiClient.downloadPersianSubtitle(dm.id, hits.first().fileId); statusMsg = "زیرنویس فارسی دانلود شد"; reloadPc() }
-                                        }
-                                    }) { Text("دانلود زیرنویس فارسی", color = Color(0xFF34D399), fontSize = 12.sp) }
-                                }
-                                if (showEditPanel) {
-                                    OutlinedTextField(eTitle, { eTitle = it }, label = { Text("عنوان فارسی") }, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                                    OutlinedTextField(eEn, { eEn = it }, label = { Text("عنوان انگلیسی") }, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedTextField(eYear, { eYear = it }, label = { Text("سال") }, colors = fieldColors, modifier = Modifier.weight(1f))
-                                        OutlinedTextField(eRating, { eRating = it }, label = { Text("امتیاز") }, colors = fieldColors, modifier = Modifier.weight(1f))
-                                    }
-                                    OutlinedTextField(eOverview, { eOverview = it }, label = { Text("خلاصه داستان") }, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                                    if (collections.isNotEmpty()) {
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            items(collections, key = { it.id }) { c ->
-                                                val inCol = dm.collectionIds.contains(c.id)
-                                                Box(
-                                                    Modifier.clip(RoundedCornerShape(50))
-                                                        .background(if (inCol) Color(0xFFF4C15D) else Color(0x22FFFFFF))
-                                                        .clickable { scope.launch { apiClient.toggleMovieCollection(dm.id, c.id, !inCol); reloadPc() } }
-                                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                                ) { Text(c.name, color = if (inCol) Color(0xFF0A0C10) else Color.White, fontSize = 11.sp) }
-                                            }
-                                        }
-                                    }
-                                    Button(onClick = {
-                                        scope.launch {
-                                            val obj = JSONObject().put("title", eTitle).put("original_title", eEn).put("rating", eRating).put("overview", eOverview)
-                                            eYear.toIntOrNull()?.let { obj.put("year", it) }
-                                            apiClient.patchMovie(dm.id, obj)
-                                            reloadPc()
-                                            detailMovie = null
-                                        }
-                                    }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0A0C10))) { Text("ذخیره تغییرات") }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            val vUrl = if (dm.sourceType == "tv_usb") dm.filePath else apiClient.signedMediaUrl("/stream/${dm.id}")
-                            val sub = dm.subtitles.firstOrNull { it.language == "fa" } ?: dm.subtitles.firstOrNull()
-                            val sUrl = if (dm.sourceType == "tv_usb") null else sub?.let { apiClient.signedMediaUrl("/subtitle/${it.id}") }
-                            ExternalPlayerLauncher.play(context, vUrl, sUrl, dm.title, selectedPlayer)
-                        }, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0A0C10))) { Text("▶ شروع پخش") }
-                    },
-                    dismissButton = { TextButton(onClick = { detailMovie = null }) { Text("بستن", color = Color(0xFFCBD5E1)) } }
-                )
-            }
-
-            // ==================== 6-DIGIT PAIRING & SEGMENTED IP DIALOG ====================
-            if (showPairing) {
-                AlertDialog(
-                    onDismissRequest = { showPairing = false },
-                    containerColor = Color(0xFF131722),
-                    titleContentColor = Color.White,
-                    textContentColor = Color(0xFFE2E8F0),
-                    title = { Text(if (pairSession != null) "تایید کد ۶ رقمی روی کامپیوتر" else "اتصال آسان به کامپیوتر", fontWeight = FontWeight.Bold) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (pairSession != null) {
-                                val code = pairSession!!.code
-                                Text("اگر این کد با کد نمایش‌داده‌شده در داشبورد کامپیوتر یکسان است روی «تایید و ارسال توکن» بزنید:", fontSize = 12.sp)
-                                Box(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x22F4C15D)).border(1.5.dp, Color(0xFFF4C15D), RoundedCornerShape(14.dp)).padding(vertical = 16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                Spacer(Modifier.height(8.dp))
+                                Text("اتصال با کد تایید ۶ رقمی به کامپیوتر", color = GOLD, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                if (pairSession != null) {
+                                    val code = pairSession!!.code
+                                    Text("${code.take(3)}  ${code.takeLast(3)}", color = GOLD, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 8.sp)
+                                    Text("این کد را در داشبورد کامپیوتر تایید کنید", color = Color(0xFF34D399), fontSize = 13.sp)
+                                } else {
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                        Text("${code.take(3)}  ${code.takeLast(3)}", color = Color(0xFFF4C15D), fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 6.sp)
-                                    }
-                                }
-                            } else {
-                                Text(if (serverOnline) "آی‌پی کامپیوتر هوشمند پیدا شد — فقط دکمه ارسال کد تایید را بزنید:" else "فقط اعداد آی‌پی کامپیوتر را وارد کنید:", fontSize = 12.sp, color = if (serverOnline) Color(0xFF34D399) else Color(0xFFCBD5E1))
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        @Composable
-                                        fun Octet(v: String, onCh: (String) -> Unit) {
-                                            OutlinedTextField(
-                                                value = v,
-                                                onValueChange = { s -> onCh(s.filter { it.isDigit() }.take(3)) },
-                                                singleLine = true, colors = fieldColors,
-                                                textStyle = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                        Row(Modifier.width(420.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            OutlinedTextField(o1, { o1 = it.filter { c -> c.isDigit() }.take(3) }, singleLine = true, colors = fieldColors, textStyle = TextStyle(color = Color.White, textAlign = TextAlign.Center, fontSize = 18.sp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                                            Text(".", color = Color.White, fontSize = 20.sp)
+                                            OutlinedTextField(o2, { o2 = it.filter { c -> c.isDigit() }.take(3) }, singleLine = true, colors = fieldColors, textStyle = TextStyle(color = Color.White, textAlign = TextAlign.Center, fontSize = 18.sp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                                            Text(".", color = Color.White, fontSize = 20.sp)
+                                            OutlinedTextField(o3, { o3 = it.filter { c -> c.isDigit() }.take(3) }, singleLine = true, colors = fieldColors, textStyle = TextStyle(color = Color.White, textAlign = TextAlign.Center, fontSize = 18.sp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                                            Text(".", color = Color.White, fontSize = 20.sp)
+                                            OutlinedTextField(o4, { o4 = it.filter { c -> c.isDigit() }.take(3) }, singleLine = true, colors = fieldColors, textStyle = TextStyle(color = Color.White, textAlign = TextAlign.Center, fontSize = 18.sp), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                                         }
-                                        Octet(o1) { o1 = it }; Text(".", color = Color.White, fontSize = 20.sp)
-                                        Octet(o2) { o2 = it }; Text(".", color = Color.White, fontSize = 20.sp)
-                                        Octet(o3) { o3 = it }; Text(".", color = Color.White, fontSize = 20.sp)
-                                        Octet(o4) { o4 = it }
                                     }
-                                }
-                                if (pairError.isNotBlank()) Text(pairError, color = Color(0xFFF87171), fontSize = 12.sp)
-                                TextButton(onClick = { showManualToken = !showManualToken }) { Text("ورود دستی توکن (پیشرفته)", color = Color(0xFF94A3B8), fontSize = 11.sp) }
-                                if (showManualToken) OutlinedTextField(manualToken, { manualToken = it }, label = { Text("توکن") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        if (pairSession == null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (showManualToken && manualToken.isNotBlank()) {
-                                    Button(onClick = { onSaveConnection(buildIpUrl(), manualToken); showPairing = false }) { Text("ذخیره دستی") }
-                                }
-                                Button(
-                                    onClick = {
+                                    if (pairError.isNotBlank()) Text(pairError, color = Color(0xFFF87171), fontSize = 12.sp)
+                                    TvFocusablePill("ارسال کد تایید به کامپیوتر", selected = true) {
                                         pairError = ""
                                         scope.launch {
                                             try { pairSession = ApiClient(buildIpUrl(), "").requestPairing("Android TV") }
                                             catch (_: Exception) { pairError = "عدم دسترسی به ${buildIpUrl()}" }
                                         }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF4C15D), contentColor = Color(0xFF0A0C10))
-                                ) { Text("ارسال کد تایید", fontWeight = FontWeight.Bold) }
+                                    }
+                                }
                             }
                         }
-                    },
-                    dismissButton = { TextButton(onClick = { pairSession = null; showPairing = false }) { Text("بستن", color = Color(0xFFCBD5E1)) } }
-                )
+                    }
+                }
             }
         }
     }

@@ -154,7 +154,11 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
             progress = o.optInt("progress", 0),
             available = o.optBoolean("available", false),
             subtitles = subs,
-            collectionIds = colIds
+            collectionIds = colIds,
+            mediaType = o.optString("media_type", "movie"),
+            seriesName = o.optString("series_name", ""),
+            seasonNumber = if (o.isNull("season_number")) null else o.optInt("season_number"),
+            episodeNumber = if (o.isNull("episode_number")) null else o.optInt("episode_number")
         )
     }
 }

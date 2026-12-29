@@ -14,8 +14,8 @@ android {
         applicationId = "com.cinelan.tv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "3.0.0"
+        versionCode = 8
+        versionName = "4.0.0"
     }
 
     val ksFile = System.getenv("MYMOVIE_KEYSTORE_PATH")?.let { File(it) }

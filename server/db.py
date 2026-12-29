@@ -111,6 +111,19 @@ def init_db() -> None:
     }
     for k, v in defaults.items():
         cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+
+    # Safe migrations for TV series/season/episode support (preserves existing data!)
+    for col_def in (
+        "media_type TEXT NOT NULL DEFAULT 'movie'",
+        "series_name TEXT NOT NULL DEFAULT ''",
+        "season_number INTEGER",
+        "episode_number INTEGER",
+    ):
+        try:
+            cur.execute(f"ALTER TABLE movies ADD COLUMN {col_def}")
+        except Exception:
+            pass
+
     conn.commit()
     conn.close()
 

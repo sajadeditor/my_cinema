@@ -51,5 +51,9 @@ data class MovieItem(
     val progress: Int,
     val available: Boolean,
     val subtitles: List<SubtitleItem>,
-    val collectionIds: List<Int> = emptyList()
+    val collectionIds: List<Int> = emptyList(),
+    val mediaType: String = "movie",
+    val seriesName: String = "",
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null
 )

@@ -41,6 +41,37 @@ def clean_title_and_year(raw_name: str) -> Tuple[str, Optional[int], str]:
     return cleaned or name, year, quality
 
 
+
+EP_PATTERNS = [
+    re.compile(r"^(?P<show>.+?)[._\s-]+S(?P<season>\d{1,2})[._\s-]*E(?P<ep>\d{1,3})", re.I),
+    re.compile(r"^(?P<show>.+?)[._\s-]+(?P<season>\d{1,2})x(?P<ep>\d{1,3})", re.I),
+    re.compile(r"S(?P<season>\d{1,2})[._\s-]*E(?P<ep>\d{1,3})", re.I),
+    re.compile(r"(?:Season|فصل)[._\s-]*(?P<season>\d{1,2}).*?(?:Episode|Ep|قسمت)[._\s-]*(?P<ep>\d{1,3})", re.I),
+]
+SEASON_DIR_RE = re.compile(r"^(?:Season|S|فصل)[._\s-]*(?P<season>\d{1,2})$", re.I)
+
+
+def detect_series_info(filename: str, dirpath: str, root_path: str):
+    stem = Path(filename).stem
+    for pat in EP_PATTERNS:
+        m = pat.search(stem)
+        if m:
+            season = int(m.group("season"))
+            ep = int(m.group("ep"))
+            raw_show = m.groupdict().get("show") or ""
+            if not raw_show:
+                p = Path(dirpath)
+                if SEASON_DIR_RE.match(p.name) and str(p.parent) != root_path:
+                    raw_show = p.parent.name
+                elif str(p) != root_path:
+                    raw_show = p.name
+            show = re.sub(r"[._\[\]()-]+", " ", raw_show)
+            show = NOISE_RE.sub("", QUALITY_RE.sub("", show))
+            show = re.sub(r"\s{2,}", " ", show).strip() or "سریال ناشناخته"
+            return "series", show, season, ep
+    return "movie", "", None, None
+
+
 def scan_all_pc_sources() -> Dict[str, int]:
     conn = get_conn()
     sources = conn.execute("SELECT * FROM sources WHERE source_type='pc' AND enabled=1").fetchall()
@@ -63,14 +94,15 @@ def scan_all_pc_sources() -> Dict[str, int]:
                     fsize = 0
                 parse_src = os.path.basename(dirpath) if (dirpath != root_path and len(videos) == 1) else vf
                 clean_title, year, quality = clean_title_and_year(parse_src)
+                m_type, s_name, s_num, e_num = detect_series_info(vf, dirpath, root_path)
                 existing = conn.execute("SELECT id FROM movies WHERE file_path=?", (full_video,)).fetchone()
                 if existing:
                     movie_id = existing["id"]
                 else:
                     ext_label = Path(vf).suffix.lstrip(".").upper()
                     cur = conn.execute(
-                        "INSERT INTO movies (source_id, title, original_title, year, quality, folder_path, video_file, file_path, file_size, poster_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (src["id"], clean_title, clean_title, year, f"{quality} {ext_label}".strip(), dirpath, vf, full_video, fsize, os.path.join(dirpath, local_poster) if local_poster else None),
+                        "INSERT INTO movies (source_id, title, original_title, year, quality, folder_path, video_file, file_path, file_size, poster_file, media_type, series_name, season_number, episode_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (src["id"], f"{s_name} - S{s_num:02d}E{e_num:02d}" if m_type == "series" else clean_title, clean_title, year, f"{quality} {ext_label}".strip(), dirpath, vf, full_video, fsize, os.path.join(dirpath, local_poster) if local_poster else None, m_type, s_name, s_num, e_num),
                     )
                     movie_id = cur.lastrowid
                     added_movies += 1

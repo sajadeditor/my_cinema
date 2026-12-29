@@ -26,7 +26,7 @@ from subtitle_service import (
     search_persian_subtitles,
 )
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "4.0.0"
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 init_db()
@@ -126,6 +126,10 @@ class SourceIn(BaseModel):
 
 
 class MoviePatch(BaseModel):
+    media_type: Optional[str] = None
+    series_name: Optional[str] = None
+    season_number: Optional[int] = None
+    episode_number: Optional[int] = None
     title: Optional[str] = Field(default=None, max_length=200)
     original_title: Optional[str] = Field(default=None, max_length=200)
     year: Optional[int] = Field(default=None, ge=1888, le=2100)
@@ -538,6 +542,45 @@ def serve_subtitle(subtitle_id: int):
     return FileResponse(sub["file_path"], media_type="text/plain")
 
 
+
+@app.get("/subtitle/{subtitle_id}.vtt", response_class=PlainTextResponse, dependencies=[Depends(verify_lan_and_auth)])
+def serve_subtitle_vtt(subtitle_id: int):
+    conn = get_conn()
+    sub = conn.execute("SELECT * FROM subtitles WHERE id=?", (subtitle_id,)).fetchone()
+    conn.close()
+    if not sub:
+        raise HTTPException(404, "Subtitle not found")
+    p = Path(sub["file_path"])
+    if not p.is_file():
+        raise HTTPException(404, "Subtitle file missing")
+    raw = p.read_bytes()
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "cp1256", "latin-1"):
+        try:
+            text = raw.decode(enc)
+            break
+        except Exception:
+            continue
+    if text is None:
+        text = raw.decode("utf-8", errors="ignore")
+    if not text.lstrip().startswith("WEBVTT"):
+        text = "WEBVTT\n\n" + re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", text)
+    return PlainTextResponse(text, media_type="text/vtt; charset=utf-8")
+
+
+@app.post("/api/server/shutdown")
+def shutdown_server(request: Request):
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Shutdown is restricted to host PC.")
+    import threading, time
+    def _bye():
+        time.sleep(0.4)
+        os._exit(0)
+    threading.Thread(target=_bye, daemon=True).start()
+    return {"ok": True}
+
+
 @app.get("/poster/{movie_id}", dependencies=[Depends(verify_lan_and_auth)])
 def serve_poster(movie_id: int):
     conn = get_conn()
@@ -688,6 +731,13 @@ def _open_studio_window(url: str) -> None:
 
 
 if __name__ == "__main__":
+
+    import sys
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")
+
     settings = get_settings()
     port = int(settings.get("port", "8096"))
     print(f"My Movie Server v{APP_VERSION} running at http://{get_local_ip()}:{port}")
