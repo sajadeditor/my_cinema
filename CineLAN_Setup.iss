@@ -1,5 +1,5 @@
 #define MyAppName "My Movie"
-#define MyAppVersion "4.0.0"
+#define MyAppVersion "5.0.0"
 #define MyAppPublisher "My Movie"
 #define MyAppExeName "MyMovie_Server.exe"
 
@@ -7,7 +7,7 @@
 ; Fixed AppId so future upgrades install in-place without uninstalling
 AppId={{8C4E9F2A-7B31-4D56-9A2F-C1E8B7A6D410}
 AppName={#MyAppName}
-AppVersion=4.0.0
+AppVersion=5.0.0
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\MyMovie\app
 DefaultGroupName={#MyAppName}

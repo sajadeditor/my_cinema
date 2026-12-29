@@ -107,17 +107,20 @@ def init_db() -> None:
         "mdns_enabled": "1",
         "server_name": "PC-HOME",
         "port": "8096",
+        "default_player": "potplayer",
+        "hero_date_offset": "0",
         "pairing_token": generate_token(),
     }
     for k, v in defaults.items():
         cur.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
-    # Safe migrations for TV series/season/episode support (preserves existing data!)
+    # Safe migrations preserving existing data across upgrades!
     for col_def in (
         "media_type TEXT NOT NULL DEFAULT 'movie'",
         "series_name TEXT NOT NULL DEFAULT ''",
         "season_number INTEGER",
         "episode_number INTEGER",
+        "custom_category TEXT NOT NULL DEFAULT ''",
     ):
         try:
             cur.execute(f"ALTER TABLE movies ADD COLUMN {col_def}")
@@ -144,13 +147,14 @@ def update_settings(updates: Dict[str, Any]) -> Dict[str, str]:
         "mdns_enabled",
         "server_name",
         "port",
+        "default_player",
+        "hero_date_offset",
     }
     conn = get_conn()
     for k, v in updates.items():
         if k not in allowed_keys:
             continue
         val = str(v).strip()
-        # Never overwrite an existing API key with a masked placeholder like '****1234'
         if k in ("tmdb_api_key", "opensubtitles_api_key") and (not val or val.startswith("*")):
             continue
         conn.execute(

@@ -124,6 +124,37 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
         }
     }
 
+
+    suspend fun fetchSeriesMetadata(seriesName: String): Unit = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("series_name", seriesName).toString().toRequestBody(jsonType)
+        val req = authed(Request.Builder().url("$baseUrl/api/series/fetch-metadata").post(body))
+        http.newCall(req).execute().use { }
+    }
+
+    suspend fun syncTvUsbFiles(files: List<MovieItem>, deviceId: String = "android-tv-usb", deviceName: String = "هارد اکسترنال TV"): List<MovieItem> = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        for (f in files.take(400)) {
+            arr.put(
+                JSONObject()
+                    .put("file_name", f.videoFile)
+                    .put("uri", f.filePath)
+                    .put("folder_name", f.folderPath)
+                    .put("file_size", 0)
+            )
+        }
+        val payload = JSONObject()
+            .put("device_id", deviceId)
+            .put("device_name", deviceName)
+            .put("files", arr)
+        val req = authed(Request.Builder().url("$baseUrl/api/tv_usb/sync").post(payload.toString().toRequestBody(jsonType)))
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@withContext files
+            val obj = JSONObject(resp.body?.string() ?: "{}")
+            val items = obj.optJSONArray("items") ?: return@withContext files
+            List(items.length()) { i -> parseMovie(items.getJSONObject(i)) }
+        }
+    }
+
     private fun parseMovie(o: JSONObject): MovieItem {
         val subsArr = o.optJSONArray("subtitles") ?: JSONArray()
         val subs = List(subsArr.length()) { idx ->
@@ -158,7 +189,8 @@ class ApiClient(var baseUrl: String, var pairingToken: String) {
             mediaType = o.optString("media_type", "movie"),
             seriesName = o.optString("series_name", ""),
             seasonNumber = if (o.isNull("season_number")) null else o.optInt("season_number"),
-            episodeNumber = if (o.isNull("episode_number")) null else o.optInt("episode_number")
+            episodeNumber = if (o.isNull("episode_number")) null else o.optInt("episode_number"),
+            customCategory = o.optString("custom_category", "")
         )
     }
 }

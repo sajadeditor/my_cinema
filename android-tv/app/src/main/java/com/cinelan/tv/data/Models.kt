@@ -55,5 +55,6 @@ data class MovieItem(
     val mediaType: String = "movie",
     val seriesName: String = "",
     val seasonNumber: Int? = null,
-    val episodeNumber: Int? = null
+    val episodeNumber: Int? = null,
+    val customCategory: String = ""
 )

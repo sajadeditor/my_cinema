@@ -212,7 +212,14 @@ fun CineLanTvApp(
         scope.launch {
             val direct = LocalUsbScanner.scanMediaStoreAndMounts(context)
             val tree = if (!savedUsbTreeUri.isNullOrBlank()) LocalUsbScanner.scanTree(context, Uri.parse(savedUsbTreeUri)) else emptyList()
-            usbMovies = (direct + tree).distinctBy { it.filePath }
+            val merged = (direct + tree).distinctBy { it.filePath }
+            usbMovies = merged
+            if (apiClient.pairingToken.isNotBlank() && merged.isNotEmpty()) {
+                try {
+                    val synced = apiClient.syncTvUsbFiles(merged)
+                    if (synced.isNotEmpty()) usbMovies = synced
+                } catch (_: Exception) { }
+            }
         }
     }
 
@@ -226,7 +233,10 @@ fun CineLanTvApp(
                     statusMsg = "برای اتصال به کامپیوتر کد تایید ۶ رقمی ارسال کنید"
                     return@launch
                 }
-                pcMovies = apiClient.fetchMovies()
+                val fetched = apiClient.fetchMovies()
+                pcMovies = fetched.filter { it.sourceType != "tv_usb" }
+                val serverUsb = fetched.filter { it.sourceType == "tv_usb" }
+                if (serverUsb.isNotEmpty() && usbMovies.isEmpty()) usbMovies = serverUsb
                 statusMsg = ""
                 if (initialMovieId != null && selectedMovie == null) {
                     selectedMovie = pcMovies.firstOrNull { it.id == initialMovieId }

@@ -3,499 +3,1042 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Movie Studio v4.0.0</title>
-  <link rel="icon" type="image/png" href="/icon.png" />
+  <title>My Movie Studio — سرور محلی و داشبورد مدیریت</title>
+  <link rel="icon" href="/icon.png" type="image/png" />
   <style>
     :root {
-      --obsidian: #050608;
-      --window: #0b0d12;
-      --topbar: #101219;
-      --surface: rgba(255,255,255,0.03);
-      --border: rgba(255,255,255,0.08);
-      --gold: #f4c15d;
-      --green: #34d399;
-      --sky: #7dd3fc;
-      --red: #f87171;
-      --muted: #9aa3b2;
-      --text: #f8f9fb;
+      --bg: #08090C;
+      --surface: #111319;
+      --surface-2: #171A23;
+      --gold: #F4C15D;
+      --gold-dim: rgba(244, 193, 93, 0.16);
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #F4F5F7;
+      --muted: #9BA3B4;
+      --danger: #F05252;
+      --ok: #34D399;
+      --sky: #38BDF8;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; min-height: 100vh;
-      font-family: "Vazirmatn", "IRANSansX", "Segoe UI", Tahoma, sans-serif;
-      background: radial-gradient(circle at 85% 5%, rgba(244,193,93,0.10), transparent 34%), var(--obsidian);
+      margin: 0;
+      background:
+        radial-gradient(ellipse 90% 55% at 85% -10%, rgba(244, 193, 93, 0.10), transparent 60%),
+        radial-gradient(ellipse 70% 45% at 10% 0%, rgba(56, 189, 248, 0.07), transparent 55%),
+        var(--bg);
       color: var(--text);
+      font-family: "Vazirmatn", "IRANSansX", "Segoe UI", Tahoma, sans-serif;
+      min-height: 100vh;
     }
-    .shell { max-width: 1320px; margin: 14px auto; padding: 0 14px 36px; }
-    .window { border-radius: 24px; border: 1px solid rgba(255,255,255,0.1); background: var(--window); box-shadow: 0 32px 80px rgba(0,0,0,0.72); overflow: hidden; }
-    .win-bar { padding: 12px 20px; background: var(--topbar); border-bottom: 1px solid rgba(255,255,255,0.07); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-    .win-body { padding: 22px; display: flex; flex-direction: column; gap: 18px; }
-    .pill-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 5px 12px; border-radius: 999px; background: rgba(52,211,153,0.12); color: var(--green); border: 1px solid rgba(52,211,153,0.28); }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-    .kpi { padding: 15px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
-    .kpi .lbl { font-size: 11px; color: var(--muted); }
-    .kpi .val { font-size: 26px; font-weight: 900; margin-top: 4px; }
-    .grid-main { display: grid; grid-template-columns: 7fr 5fr; gap: 16px; }
-    @media (max-width: 960px) { .grid-main { grid-template-columns: 1fr; } }
-    .card { padding: 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
-    .card.pair-alert { border-color: rgba(244,193,93,0.75); background: linear-gradient(135deg, rgba(244,193,93,0.18), rgba(244,193,93,0.05)); }
-    .card h2 { margin: 0 0 4px; font-size: 14px; font-weight: 800; }
-    .muted { color: var(--muted); font-size: 11.5px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font-family: inherit; }
+    .hidden { display: none !important; }
+    .container { max-width: 1280px; margin: 0 auto; padding: 0 20px; }
+
+    /* Header */
+    header {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(11, 13, 18, 0.88);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-bar {
+      height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 36px; height: 36px; border-radius: 10px; border: 1px solid rgba(244,193,93,0.35); }
+    .brand-title { font-weight: 800; font-size: 16px; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .nav-tabs {
+      display: flex; gap: 6px; padding: 4px; border-radius: 12px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .nav-btn {
+      border: 0; background: transparent; color: #CBD5E1; font-size: 12px; font-weight: 700;
+      padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: .15s;
+    }
+    .nav-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+    .nav-btn.active { background: var(--gold); color: #111319; }
+
+    /* Cards & Glass */
+    .glass {
+      background: rgba(17, 19, 25, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+    }
+    .btn {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.06); color: #fff;
+      padding: 9px 15px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      cursor: pointer; transition: .15s; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: rgba(255,255,255,0.12); }
+    .btn-gold { background: var(--gold); color: #111319; border-color: var(--gold); }
+    .btn-gold:hover { background: #F7CD7A; }
+    .btn-sky { background: rgba(56,189,248,0.16); color: #BAE6FD; border-color: rgba(56,189,248,0.4); }
+    .btn-danger { background: rgba(240,82,82,0.15); color: #FCA5A5; border-color: rgba(240,82,82,0.4); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+    }
+    .badge-gold { background: var(--gold-dim); color: var(--gold); border-color: rgba(244,193,93,0.4); }
+    .badge-ok { background: rgba(52,211,153,0.14); color: #6EE7B7; border-color: rgba(52,211,153,0.35); }
+    .badge-sky { background: rgba(56,189,248,0.14); color: #BAE6FD; border-color: rgba(56,189,248,0.35); }
+
+    /* Hero */
+    .hero {
+      position: relative; border-radius: 26px; overflow: hidden; border: 1px solid var(--border);
+      min-height: 330px; display: flex; align-items: flex-end; background: #101218;
+      margin-top: 20px;
+    }
+    .hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.65; }
+    .hero-grad {
+      position: absolute; inset: 0;
+      background: linear-gradient(to left, rgba(8,9,12,0.96) 0%, rgba(8,9,12,0.78) 45%, rgba(8,9,12,0.25) 100%),
+                  linear-gradient(to top, rgba(8,9,12,1) 0%, transparent 60%);
+    }
+    .hero-content { position: relative; z-index: 2; padding: 30px; max-width: 720px; width: 100%; }
+    .hero h1 { margin: 10px 0 6px; font-size: clamp(24px, 4vw, 38px); }
+    .hero p { margin: 8px 0 18px; color: #D7DCE5; font-size: 13px; line-height: 1.8; max-width: 620px; }
+
+    /* Shelves */
+    .section { margin-top: 28px; }
+    .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .section-head h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+    .shelf {
+      display: flex; gap: 14px; overflow-x: auto; padding-bottom: 10px;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px;
+    }
+    .card {
+      flex: 0 0 215px; background: var(--surface); border: 2px solid transparent;
+      border-radius: 16px; overflow: hidden; cursor: pointer; transition: .18s; position: relative;
+    }
+    .grid .card { flex: unset; }
+    .card:hover {
+      transform: translateY(-4px); border-color: var(--gold);
+      box-shadow: 0 14px 34px rgba(0,0,0,0.55);
+    }
+    .card-img-wrap { position: relative; aspect-ratio: 16/10; background: #191D28; overflow: hidden; }
+    .card-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .card-img-placeholder {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+      font-size: 26px; font-weight: 800; color: rgba(244,193,93,0.5);
+      background: linear-gradient(135deg, #171B26, #0E1016);
+    }
+    .card-body { padding: 11px 12px; }
+    .card-title { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-sub { font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Filters */
+    .filter-bar { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; margin-top: 16px; align-items: center; }
+    .chip {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: #D7DCE5;
+      padding: 6px 13px; border-radius: 999px; font-size: 12px; cursor: pointer; white-space: nowrap;
+    }
+    .chip.active { background: var(--gold); color: #111319; border-color: var(--gold); font-weight: 700; }
+
+    /* Forms */
+    input[type="text"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%; background: #0D0F14; border: 1px solid rgba(255,255,255,0.14);
+      color: #fff; border-radius: 11px; padding: 9px 12px; font-size: 13px; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+
+    /* Full-Screen Pages */
+    .full-page {
+      position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto;
+    }
+    .fp-hero { position: relative; min-height: 290px; display: flex; flex-direction: column; justify-content: space-between; }
+    .fp-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.55; }
+    .fp-grad {
+      position: absolute; inset: 0;
+      background: linear-gradient(to top, var(--bg) 0%, rgba(8,9,12,0.72) 55%, rgba(8,9,12,0.45) 100%);
+    }
+    .fp-inner { position: relative; z-index: 2; max-width: 1120px; width: 100%; margin: 0 auto; padding: 22px 20px; }
+
+    /* Pair Alert */
+    #pairBanner {
+      background: rgba(244,193,93,0.12); border: 1px solid rgba(244,193,93,0.45);
+      border-radius: 18px; padding: 14px 18px; margin-top: 16px;
+    }
+    .pair-code { font-family: monospace; font-size: 20px; font-weight: 800; letter-spacing: 3px; color: var(--gold); }
+
+    /* Video Modal */
+    .modal {
+      position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.88);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 18px; width: 100%; max-width: 960px; }
+    video { width: 100%; max-height: 70vh; border-radius: 14px; background: #000; }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 100; max-width: 420px;
+      background: #181B25; border: 1px solid rgba(244,193,93,0.5); color: #fff;
+      padding: 12px 16px; border-radius: 14px; font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,0.6);
+    }
+    .muted { color: var(--muted); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .between { justify-content: space-between; }
-    .list-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
-    .list-item:last-child { border-bottom: none; }
-    button { cursor: pointer; border: none; border-radius: 999px; font-family: inherit; font-size: 12px; font-weight: 700; padding: 8px 15px; }
-    .btn-w { background: #fff; color: #080a0f; }
-    .btn-gold { background: rgba(244,193,93,0.16); color: var(--gold); border: 1px solid rgba(244,193,93,0.35); }
-    .btn-gold-solid { background: var(--gold); color: #080a0f; }
-    .btn-glass { background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.12); }
-    .btn-del { background: rgba(248,113,113,0.14); color: var(--red); border: 1px solid rgba(248,113,113,0.32); padding: 6px 13px; font-size: 11.5px; }
-    input, select, textarea { background: #12151e; color: #fff; border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 8px 12px; font-family: inherit; font-size: 12px; }
-    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); }
-    .ltr { direction: ltr; unicode-bidi: embed; font-family: ui-monospace, Consolas, monospace; }
-    .toggle { width: 40px; height: 22px; border-radius: 999px; background: rgba(255,255,255,0.16); position: relative; cursor: pointer; padding: 0; }
-    .toggle.on { background: var(--green); }
-    .toggle::after { content: ""; position: absolute; top: 3px; right: 3px; width: 16px; height: 16px; border-radius: 50%; background: #0a0c10; transition: transform 0.18s; }
-    .toggle.on::after { transform: translateX(-18px); }
-    .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 14px; margin-top: 14px; }
-    .tile { position: relative; border-radius: 14px; overflow: hidden; background: #11141d; border: 1px solid rgba(255,255,255,0.08); cursor: pointer; aspect-ratio: 16/9; transition: transform 0.15s, border-color 0.15s; }
-    .tile:hover { transform: scale(1.03); border-color: var(--gold); }
-    .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .tile-badge { position: absolute; top: 8px; right: 8px; font-size: 9.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(5,6,8,0.82); border: 1px solid rgba(255,255,255,0.14); }
-    .tile-foot { position: absolute; inset: auto 0 0 0; padding: 8px 10px; background: linear-gradient(transparent, rgba(5,6,8,0.94)); }
-    .tile-foot b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .chip { padding: 5px 12px; border-radius: 999px; font-size: 11px; background: rgba(255,255,255,0.06); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.09); cursor: pointer; }
-    .chip.active { background: #fff; color: #080a0f; border-color: #fff; font-weight: 700; }
-    .chip.gold-on { background: rgba(244,193,93,0.22); color: var(--gold); border-color: rgba(244,193,93,0.6); }
-    .code-badge { display: inline-block; font-size: 30px; font-weight: 900; letter-spacing: 8px; color: var(--gold); background: rgba(0,0,0,0.4); border: 1px solid rgba(244,193,93,0.45); border-radius: 12px; padding: 6px 18px; margin: 8px 0; }
-    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 60; }
-    .modal-bg.open { display: flex; }
-    .modal { width: 100%; max-width: 780px; max-height: 92vh; overflow-y: auto; background: #0c0e14; border: 1px solid rgba(255,255,255,0.14); border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    @media (max-width: 640px) { .grid-2 { grid-template-columns: 1fr; } }
-    video { width: 100%; max-height: 68vh; background: #000; border-radius: 14px; }
-    .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #171c28; border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 10px 22px; border-radius: 999px; font-size: 12.5px; display: none; z-index: 99; }
+    .ep-card {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      border-radius: 14px; padding: 13px; display: flex; justify-content: space-between; gap: 12px; align-items: center;
+    }
+    .ep-card:hover { border-color: rgba(244,193,93,0.5); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: right; }
+    th { color: var(--muted); background: rgba(255,255,255,0.03); }
+    .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .kpi b { display: block; font-size: 22px; color: var(--gold); margin-top: 4px; }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <div class="window">
-      <div class="win-bar">
-        <div class="row">
-          <img src="/icon.png" alt="My Movie" style="width:28px;height:28px;border-radius:8px;" />
-          <b style="font-size:13.5px;">My Movie Studio</b>
-          <span class="muted ltr" style="background:rgba(255,255,255,0.06);padding:2px 8px;border-radius:999px;">v4.0</span>
-        </div>
-        <div class="row">
-          <span id="status-pill" class="pill-status">● آنلاین</span>
-          <button class="btn-glass" id="btn-auto-sub">دانلود زیرنویس فارسی</button>
-          <button class="btn-w" id="btn-scan">اسکن مجدد</button>
-          <button class="btn-del" id="btn-shutdown">خاموش کردن سرور</button>
+
+  <header>
+    <div class="container nav-bar">
+      <div class="brand">
+        <img src="/icon.png" alt="My Movie" />
+        <div>
+          <div class="brand-title">My Movie <span class="badge badge-gold">v5.0</span></div>
+          <div class="brand-sub" id="serverAddrText">در حال اتصال...</div>
         </div>
       </div>
 
-      <div class="win-body">
-        <div id="pair-requests-wrap"></div>
+      <nav class="nav-tabs">
+        <button class="nav-btn active" data-tab="home">صفحه اصلی</button>
+        <button class="nav-btn" data-tab="series">سریال‌ها</button>
+        <button class="nav-btn" data-tab="collections">کالکشن‌ها</button>
+        <button class="nav-btn" data-tab="settings">⚙ تنظیمات</button>
+      </nav>
+    </div>
+  </header>
 
-        <div class="kpis">
-          <div class="kpi"><div class="lbl">فیلم‌ها</div><div class="val" id="k-movies">0</div></div>
-          <div class="kpi"><div class="lbl">قسمت‌های سریال</div><div class="val" id="k-series" style="color:var(--sky);">0</div></div>
-          <div class="kpi"><div class="lbl">زیرنویس‌ها</div><div class="val" id="k-subs" style="color:var(--gold);">0</div></div>
-          <div class="kpi"><div class="lbl">کش پوستر روی PC</div><div class="val" id="k-cache" style="color:var(--green);">0 MB</div></div>
+  <main class="container" id="mainShell" style="padding-bottom: 60px;">
+    <!-- Pending Android TV Pairing Banner -->
+    <div id="pairBanner" class="hidden"></div>
+
+    <!-- HOME TAB -->
+    <section id="tab-home">
+      <div id="heroBanner" class="hero">
+        <img id="heroImg" class="hero-bg hidden" alt="" />
+        <div class="hero-grad"></div>
+        <div class="hero-content">
+          <div class="row" style="margin-bottom:8px;">
+            <span class="badge badge-sky" id="heroDateBadge">منتخب روز</span>
+            <span class="badge badge-gold" id="heroTypeBadge">فیلم</span>
+            <span class="badge" id="heroRatingBadge">IMDb</span>
+          </div>
+          <h1 id="heroTitle">کتابخانه My Movie</h1>
+          <p id="heroOverview">پوشه فیلم‌ها و سریال‌ها را از بخش تنظیمات اضافه کنید تا بنر تصادفی روزانه و قفسه‌های هوشمند نمایش داده شوند.</p>
+          <div class="row">
+            <button class="btn btn-gold" id="heroOpenBtn">▶ نمایش / جزئیات</button>
+            <button class="btn" id="heroNextBtn">مورد بعدی ←</button>
+          </div>
         </div>
+      </div>
 
-        <div class="card">
-          <div class="row between">
-            <div>
-              <h2>کتابخانه فیلم‌ها و سریال‌ها (قابل پخش مستقیم روی کامپیوتر)</h2>
-              <div class="muted">روی هر فیلم کلیک کنید تا جزئیات باز شود و مستقیماً روی کامپیوتر پخش یا ویرایش شود.</div>
-            </div>
-            <input id="search-input" placeholder="جستجوی فیلم یا سریال..." style="width:240px;" />
-          </div>
-          <div class="row" style="margin-top:12px;">
-            <span class="chip active" data-filter="all">همه</span>
-            <span class="chip" data-filter="movies">فیلم‌ها</span>
-            <span class="chip" data-filter="series">سریال‌ها</span>
-            <span class="chip" data-filter="fav">مورد علاقه</span>
-            <span class="chip" data-filter="later">برای بعد</span>
-            <span class="chip" data-filter="watched">دیده‌شده</span>
-            <span class="chip" data-filter="nosub">بدون زیرنویس فارسی</span>
-          </div>
-          <div id="movie-grid" class="movie-grid"></div>
+      <!-- KPIs -->
+      <div class="kpi-row">
+        <div class="kpi"><span class="muted" style="font-size:11px;">کل فیلم‌ها</span><b id="kpiMovies">0</b></div>
+        <div class="kpi"><span class="muted" style="font-size:11px;">سریال‌های تجمیعی</span><b id="kpiSeries">0</b></div>
+        <div class="kpi"><span class="muted" style="font-size:11px;">کالکشن‌ها</span><b id="kpiCollections">0</b></div>
+        <div class="kpi"><span class="muted" style="font-size:11px;">موارد هارد TV</span><b id="kpiTvUsb">0</b></div>
+      </div>
+
+      <!-- Search + Genre / Custom Category Filter -->
+      <div class="row between" style="margin-top:18px;">
+        <input id="searchInput" type="text" placeholder="جستجوی نام فیلم، سریال یا ژانر..." style="max-width:340px;" />
+        <div class="row">
+          <button class="btn btn-sky" id="btnFetchAllMovies">↻ بروزرسانی فیلم‌ها (TMDb)</button>
+          <button class="btn btn-gold" id="btnQuickScan">⟳ اسکن سریع</button>
         </div>
+      </div>
+      <div id="filterBar" class="filter-bar"></div>
 
-        <div class="grid-main">
-          <div class="card">
-            <h2>پوشه‌های کامپیوتر و هارد اکسترنال</h2>
-            <div id="sources-list"></div>
-            <div class="row" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-              <input id="src-name" placeholder="نام منبع" style="flex:1;min-width:130px;" />
-              <input id="src-path" class="ltr" placeholder="D:\Movies" style="flex:2;min-width:170px;" />
-              <select id="src-type">
-                <option value="pc">پوشه کامپیوتر</option>
-                <option value="hdd">هارد اکسترنال</option>
-              </select>
-              <button class="btn-glass" id="btn-add-src">افزودن</button>
-            </div>
+      <!-- Filtered View -->
+      <div id="filteredWrap" class="section hidden">
+        <div class="section-head">
+          <h2 id="filteredTitle">نتایج</h2>
+          <button class="btn" id="clearFilterBtn">بازگشت به قفسه‌ها</button>
+        </div>
+        <div id="filteredGrid" class="grid"></div>
+      </div>
+
+      <!-- Home Shelves -->
+      <div id="shelvesWrap"></div>
+    </section>
+
+    <!-- SERIES TAB -->
+    <section id="tab-series" class="hidden" style="margin-top:22px;">
+      <div class="row between" style="margin-bottom:16px;">
+        <div>
+          <h2 style="margin:0;">سریال‌ها (کالکشن تجمیعی)</h2>
+          <div class="muted" style="font-size:12px;margin-top:4px;">هر سریال شامل تمام فصل‌ها و قسمت‌هایش (چه روی کامپیوتر و چه روی هارد متصل به تلویزیون) فقط یک کارت نمایش داده می‌شود.</div>
+        </div>
+        <button class="btn btn-gold" id="btnFetchAllSeries">↻ بروزرسانی آنلاین همه سریال‌ها (TMDb)</button>
+      </div>
+      <div id="seriesGrid" class="grid"></div>
+    </section>
+
+    <!-- COLLECTIONS TAB -->
+    <section id="tab-collections" class="hidden" style="margin-top:22px;">
+      <div class="row between" style="margin-bottom:16px;">
+        <div>
+          <h2 style="margin:0;">کالکشن‌های فیلم</h2>
+          <div class="muted" style="font-size:12px;margin-top:4px;">چند فیلم را در یک کالکشن واحد گروه‌بندی کنید.</div>
+        </div>
+        <div class="row">
+          <input id="newColName" type="text" placeholder="نام کالکشن جدید..." style="width:220px;" />
+          <button class="btn btn-gold" id="btnCreateCol">+ ساخت کالکشن</button>
+        </div>
+      </div>
+      <div id="collectionsGrid" class="grid"></div>
+    </section>
+
+    <!-- UNIFIED SETTINGS TAB -->
+    <section id="tab-settings" class="hidden" style="margin-top:22px; display:flex; flex-direction:column; gap:18px;">
+      <!-- 1. Sources & Archive Scan/Cleanup -->
+      <div class="glass">
+        <div class="row between" style="margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;">منابع حافظه، اسکن مجدد و پاکسازی آرشیو</h3>
+            <div class="muted" style="font-size:12px;margin-top:4px;">با اسکن مجدد، فایل‌های حذف‌شده یا تغییرنام‌یافته روی درایوهای متصل خودکار پاک‌سازی می‌شوند. هارد اکسترنال تلویزیون هم خودکار همگام می‌شود.</div>
           </div>
+          <button class="btn btn-gold" id="btnScanCleanup">⟳ اسکن مجدد و پاکسازی</button>
+        </div>
+        <div id="scanReport" class="badge badge-ok hidden" style="margin-bottom:12px; padding:8px 12px; border-radius:12px;"></div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div><label class="label">نام پوشه / هارد</label><input id="srcName" type="text" placeholder="مثلاً: فیلم‌های هارد D" /></div>
+          <div><label class="label">مسیر کامل</label><input id="srcPath" type="text" dir="ltr" placeholder="D:\Movies" /></div>
+          <div style="display:flex;align-items:flex-end;"><button class="btn btn-sky" id="btnAddSource">+ افزودن منبع</button></div>
+        </div>
+        <table>
+          <thead><tr><th>نام</th><th>نوع</th><th>مسیر</th><th>اقدام</th></tr></thead>
+          <tbody id="sourcesBody"></tbody>
+        </table>
+      </div>
 
-          <div style="display:flex;flex-direction:column;gap:14px;">
-            <div class="card">
-              <h2 style="color:var(--gold);">موتور هوشمند متادیتا (TMDb) و کلیدها</h2>
-              <button class="btn-gold" id="btn-fetch-all" style="width:100%;margin:8px 0;">به‌روزرسانی آنلاین همه فیلم‌ها</button>
-              <div class="row">
-                <input id="set-tmdb" class="ltr" type="password" placeholder="TMDb API Key" style="flex:1;min-width:110px;" />
-                <input id="set-os" class="ltr" type="password" placeholder="OpenSubtitles Key" style="flex:1;min-width:110px;" />
-                <button class="btn-w" id="btn-save-keys">ذخیره</button>
-              </div>
-              <div id="key-status" class="muted" style="margin-top:6px;"></div>
-            </div>
+      <!-- 2. Native PC Players -->
+      <div class="glass">
+        <h3 style="margin:0 0 6px;">پخش‌کننده‌های نصب‌شده در کامپیوتر</h3>
+        <div class="muted" style="font-size:12px;margin-bottom:12px;">پخش فیلم‌ها و سریال‌ها در کامپیوتر با PotPlayer، KMPlayer، VLC یا پخش‌کننده پیش‌فرض ویندوز.</div>
+        <div id="playersGrid" class="form-grid"></div>
+      </div>
 
-            <div class="card">
-              <div class="list-item"><div><b style="font-size:12px;">تبدیل زیرنویس فارسی</b><div class="muted">Windows-1256 → UTF-8</div></div><button class="toggle" id="tog-enc"></button></div>
-              <div class="list-item"><div><b style="font-size:12px;">کشف خودکار (mDNS)</b><div class="muted">پیدا شدن هوشمند در تلویزیون</div></div><button class="toggle" id="tog-mdns"></button></div>
-              <div class="list-item"><div><b style="font-size:12px;">دانلود خودکار زیرنویس فارسی</b><div class="muted">جستجوی خودکار برای فیلم‌های فاقد فارسی</div></div><button class="toggle" id="tog-autosub"></button></div>
-            </div>
+      <!-- 3. Daily Hero Banner Date Test (MOVED HERE AS REQUESTED) -->
+      <div class="glass">
+        <div class="row between">
+          <div>
+            <h3 style="margin:0;">بنر تصادفی روزانه صفحه اصلی</h3>
+            <div class="muted" style="font-size:12px;margin-top:4px;">فیلم‌ها و سریال‌های بنر اصلی هر روز بر اساس تاریخ سیستم به‌صورت تصادفی تغییر می‌کنند.</div>
           </div>
+          <div class="row">
+            <span class="badge badge-sky" id="settingsHeroDate"></span>
+            <button class="btn btn-sky" id="btnTestNextDate">🎲 تست تغییر تاریخ (روز بعد)</button>
+            <button class="btn" id="btnResetDate">بازگشت به امروز</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. API Keys & Connection -->
+      <div class="glass">
+        <h3 style="margin:0 0 12px;">کلیدهای API و تنظیمات اتصال</h3>
+        <div class="form-grid">
+          <div><label class="label">نام سرور (mDNS)</label><input id="setServerName" type="text" /></div>
+          <div><label class="label">کلید TMDb (فیلم و سریال)</label><input id="setTmdb" type="password" placeholder="در صورت تغییر مقدار جدید وارد کنید" /></div>
+          <div><label class="label">کلید OpenSubtitles (زیرنویس فارسی)</label><input id="setOs" type="password" placeholder="در صورت تغییر مقدار جدید وارد کنید" /></div>
+        </div>
+        <div class="row between" style="margin-top:14px;">
+          <span class="muted" style="font-size:11px;" id="apiStatusNote"></span>
+          <button class="btn btn-gold" id="btnSaveSettings">ذخیره تنظیمات</button>
+        </div>
+      </div>
+
+      <!-- 5. Server Power -->
+      <div class="glass" style="border-color:rgba(240,82,82,0.35);">
+        <div class="row between">
+          <div>
+            <h3 style="margin:0;">خاموش کردن سرور پس‌زمینه</h3>
+            <div class="muted" style="font-size:12px;margin-top:4px;">سرور بدون پنجره PowerShell اجرا می‌شود؛ برای بستن کامل آن از این دکمه استفاده کنید.</div>
+          </div>
+          <button class="btn btn-danger" id="btnShutdown">⏻ خاموش کردن سرور</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FULL-SCREEN MOVIE PAGE (View FIRST -> Edit SECOND) -->
+  <div id="pageMovie" class="full-page hidden">
+    <div class="fp-hero">
+      <img id="pmImg" alt="" />
+      <div class="fp-grad"></div>
+      <div class="fp-inner row between">
+        <button class="btn" data-back="1">→ بازگشت (Esc / Back)</button>
+        <div class="row">
+          <button class="btn btn-sky" id="pmFetchBtn">↻ دریافت اطلاعات TMDb</button>
+          <button class="btn" id="pmEditToggleBtn">✎ ویرایش</button>
+        </div>
+      </div>
+      <div class="fp-inner">
+        <div class="row" style="margin-bottom:8px;" id="pmBadges"></div>
+        <h1 id="pmTitle" style="margin:0;font-size:clamp(24px,4vw,42px);"></h1>
+      </div>
+    </div>
+
+    <div class="fp-inner">
+      <div id="pmViewBox" class="glass" style="margin-bottom:18px;">
+        <p id="pmOverview" style="margin:0 0 16px; line-height:1.9; font-size:14px; color:#E2E8F0;"></p>
+        <div class="muted" style="font-size:11px; margin-bottom:12px;">مسیر: <code id="pmPath" dir="ltr"></code></div>
+        <div class="row">
+          <button class="btn btn-gold" id="pmPlayBtn">▶ پخش</button>
+          <select id="pmPlayerSelect" style="width:200px;">
+            <option value="potplayer">PotPlayer</option>
+            <option value="kmplayer">KMPlayer</option>
+            <option value="vlc">VLC Player</option>
+            <option value="system">پیش‌فرض ویندوز</option>
+            <option value="browser">پخش داخل مرورگر</option>
+          </select>
+          <select id="pmAddColSelect" style="width:200px;"></select>
+          <button class="btn btn-sky" id="pmAddColBtn">+ افزودن به کالکشن</button>
+        </div>
+      </div>
+
+      <div id="pmEditBox" class="glass hidden">
+        <div class="row between" style="margin-bottom:12px;">
+          <h3 style="margin:0;color:var(--gold);">ویرایش اطلاعات</h3>
+          <button class="btn" id="pmCancelEditBtn">انصراف</button>
+        </div>
+        <div class="form-grid">
+          <div><label class="label">عنوان</label><input id="edTitle" type="text" /></div>
+          <div><label class="label">عنوان اصلی (انگلیسی)</label><input id="edOrig" type="text" dir="ltr" /></div>
+          <div><label class="label">نوع</label><select id="edType"><option value="movie">فیلم</option><option value="series">سریال</option></select></div>
+          <div><label class="label">نام سریال (در صورت سریال بودن)</label><input id="edSeriesName" type="text" /></div>
+          <div><label class="label">فصل</label><input id="edSeason" type="number" min="1" /></div>
+          <div><label class="label">قسمت</label><input id="edEpisode" type="number" min="1" /></div>
+          <div><label class="label">ژانرها</label><input id="edGenres" type="text" /></div>
+          <div><label class="label">دسته شخصی</label><input id="edCustomCat" type="text" placeholder="مثلاً: تماشای خانوادگی" /></div>
+        </div>
+        <div style="margin-top:12px;"><label class="label">خلاصه داستان</label><textarea id="edOverview" rows="3"></textarea></div>
+        <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+          <button class="btn btn-gold" id="pmSaveBtn">ذخیره تغییرات</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Movie / Series Detail & Edit Modal -->
-  <div class="modal-bg" id="detail-modal">
-    <div class="modal">
-      <div class="row between">
-        <b id="m-head" style="font-size:17px;">جزئیات فیلم</b>
-        <div class="row">
-          <button class="btn-gold-solid" id="m-play-pc">▶ پخش در کامپیوتر</button>
-          <button class="btn-glass" id="m-close">بستن</button>
-        </div>
+  <!-- FULL-SCREEN SERIES COLLECTION PAGE -->
+  <div id="pageSeries" class="full-page hidden">
+    <div class="fp-hero">
+      <img id="psImg" alt="" />
+      <div class="fp-grad"></div>
+      <div class="fp-inner row between">
+        <button class="btn" data-back="1">→ بازگشت (Esc / Back)</button>
+        <button class="btn btn-sky" id="psSyncBtn">↻ بروزرسانی آنلاین سریال و قسمت‌ها (TMDb)</button>
       </div>
-      <div class="row">
-        <button class="chip" id="m-fav">❤ مورد علاقه</button>
-        <button class="chip" id="m-later">🔖 برای بعد</button>
-        <button class="chip" id="m-watched">✓ دیده‌شده</button>
-        <button class="btn-gold" id="m-tmdb" style="margin-right:auto;">دریافت آنلاین TMDb</button>
-        <button class="btn-glass" id="m-sub-dl">دانلود زیرنویس فارسی</button>
+      <div class="fp-inner">
+        <div class="row" style="margin-bottom:8px;" id="psBadges"></div>
+        <h1 id="psTitle" style="margin:0;font-size:clamp(24px,4vw,42px);"></h1>
       </div>
-      <div class="grid-2">
-        <input id="m-title" placeholder="عنوان" />
-        <input id="m-en" class="ltr" placeholder="عنوان انگلیسی" />
-        <select id="m-type">
-          <option value="movie">فیلم سینمایی</option>
-          <option value="series">سریال</option>
+    </div>
+    <div class="fp-inner">
+      <p id="psOverview" style="line-height:1.9; font-size:14px; color:#E2E8F0; margin:0 0 18px;"></p>
+      <div class="row between" style="margin-bottom:14px;">
+        <div id="psSeasonTabs" class="row"></div>
+        <select id="psPlayerSelect" style="width:200px;">
+          <option value="potplayer">پخش با PotPlayer</option>
+          <option value="kmplayer">پخش با KMPlayer</option>
+          <option value="vlc">پخش با VLC</option>
+          <option value="system">پیش‌فرض ویندوز</option>
+          <option value="browser">داخل مرورگر</option>
         </select>
-        <input id="m-series-name" placeholder="نام سریال (اگر سریال است)" />
-        <input id="m-season" type="number" placeholder="شماره فصل" />
-        <input id="m-episode" type="number" placeholder="شماره قسمت" />
-        <input id="m-year" type="number" placeholder="سال تولید" />
-        <input id="m-rating" placeholder="امتیاز" />
       </div>
-      <input id="m-genres" placeholder="ژانرها (با ویرگول)" />
-      <textarea id="m-overview" rows="3" placeholder="خلاصه داستان..."></textarea>
-      <div class="muted" id="m-storage"></div>
-      <div class="row" style="justify-content:flex-end;">
-        <button class="btn-w" id="m-save">ذخیره تغییرات</button>
-      </div>
+      <div id="psEpisodes" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px;"></div>
     </div>
   </div>
 
-  <!-- Built-in PC Video Player Modal -->
-  <div class="modal-bg" id="player-modal">
-    <div class="modal" style="max-width:960px;">
-      <div class="row between">
-        <b id="p-title">در حال پخش</b>
-        <button class="btn-del" id="p-close">بستن پخش‌کننده</button>
+  <!-- FULL-SCREEN COLLECTION PAGE -->
+  <div id="pageCollection" class="full-page hidden">
+    <div class="fp-inner">
+      <div class="row between" style="margin-bottom:18px;">
+        <button class="btn" data-back="1">→ بازگشت</button>
+        <button class="btn btn-danger" id="pcDeleteBtn">حذف کالکشن</button>
       </div>
-      <video id="pc-video" controls autoplay playsinline></video>
+      <h1 id="pcTitle" style="margin:0 0 16px;"></h1>
+      <div id="pcGrid" class="grid"></div>
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <!-- HTML5 Video Modal (fallback browser player) -->
+  <div id="videoModal" class="modal hidden">
+    <div class="modal-box">
+      <div class="row between" style="margin-bottom:10px;">
+        <strong id="vmTitle">پخش در مرورگر</strong>
+        <button class="btn" id="vmCloseBtn">بستن</button>
+      </div>
+      <video id="vmVideo" controls autoplay></video>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
 
   <script>
-    let ALL_MOVIES = [];
-    let CURRENT_FILTER = 'all';
-    let EDIT_MOVIE = null;
+    const state = {
+      movies: [],
+      collections: [],
+      sources: [],
+      settings: {},
+      players: {},
+      selectedFilter: "all",
+      search: "",
+      heroIndex: 0,
+      activeMovie: null,
+      activeSeriesName: null,
+      activeSeason: 1,
+      activeColId: null,
+    };
 
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    let toastTimer = null;
     function toast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg; el.style.display = 'block';
-      clearTimeout(window.__tt);
-      window.__tt = setTimeout(() => { el.style.display = 'none'; }, 3000);
-    }
-    function clearEl(el) { while (el.firstChild) el.removeChild(el.firstChild); }
-    function applyToggle(id, val) {
-      const el = document.getElementById(id);
-      if (val === '1' || val === true) el.classList.add('on'); else el.classList.remove('on');
+      $("toast").textContent = msg;
+      $("toast").classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toast").classList.add("hidden"), 4000);
     }
 
-    function renderSources(list) {
-      const box = document.getElementById('sources-list');
-      clearEl(box);
-      if (!list.length) {
-        const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'هنوز پوشه‌ای اضافه نشده است.';
-        box.appendChild(p); return;
-      }
-      for (const s of list) {
-        const row = document.createElement('div'); row.className = 'list-item';
-        const left = document.createElement('div');
-        const b = document.createElement('b'); b.style.fontSize = '12.5px'; b.textContent = s.name + ' ';
-        const path = document.createElement('div'); path.className = 'ltr muted'; path.textContent = s.path;
-        left.append(b, path);
-        const del = document.createElement('button'); del.className = 'btn-del'; del.textContent = 'حذف';
-        del.addEventListener('click', async () => {
-          await fetch('/api/sources/' + encodeURIComponent(s.id), { method: 'DELETE' });
-          loadAll();
-        });
-        row.append(left, del); box.appendChild(row);
-      }
-    }
-
-    function renderMovies() {
-      const grid = document.getElementById('movie-grid');
-      clearEl(grid);
-      const q = document.getElementById('search-input').value.trim().toLowerCase();
-      const filtered = ALL_MOVIES.filter(m => {
-        if (CURRENT_FILTER === 'movies' && m.media_type === 'series') return false;
-        if (CURRENT_FILTER === 'series' && m.media_type !== 'series') return false;
-        if (CURRENT_FILTER === 'fav' && !m.favorite) return false;
-        if (CURRENT_FILTER === 'later' && !m.watch_later) return false;
-        if (CURRENT_FILTER === 'watched' && !m.watched) return false;
-        if (CURRENT_FILTER === 'nosub' && m.has_persian_sub) return false;
-        if (q && !(String(m.title).toLowerCase().includes(q) || String(m.series_name || '').toLowerCase().includes(q))) return false;
-        return true;
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
       });
-      if (!filtered.length) {
-        const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'موردی پیدا نشد.';
-        grid.appendChild(p); return;
+      if (!res.ok) {
+        let msg = res.statusText;
+        try { const d = await res.json(); msg = d.detail || msg; } catch (_) {}
+        throw new Error(msg);
       }
-      for (const m of filtered) {
-        const tile = document.createElement('div'); tile.className = 'tile';
-        const img = document.createElement('img'); img.src = '/poster/' + m.id; img.loading = 'lazy';
-        img.onerror = () => { img.style.display = 'none'; };
-        const badge = document.createElement('span'); badge.className = 'tile-badge';
-        badge.style.color = m.media_type === 'series' ? '#7dd3fc' : '#34d399';
-        badge.textContent = m.media_type === 'series'
-          ? ('فصل ' + (m.season_number || 1) + ' قسمت ' + (m.episode_number || 1))
-          : (m.source_name || 'PC');
-        const foot = document.createElement('div'); foot.className = 'tile-foot';
-        const title = document.createElement('b'); title.textContent = m.title;
-        const meta = document.createElement('span'); meta.className = 'muted';
-        meta.textContent = (m.quality || '') + (m.has_persian_sub ? ' • زیرنویس فا' : '');
-        foot.append(title, meta);
-        tile.append(img, badge, foot);
-        tile.addEventListener('click', () => openMovieModal(m));
-        grid.appendChild(tile);
+      return res.json();
+    }
+
+    function getSeedDateString() {
+      const offset = parseInt(state.settings.hero_date_offset || "0", 10) || 0;
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function hashSeed(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    }
+
+    function groupSeries(items) {
+      const map = new Map();
+      items.filter(m => m.media_type === "series").forEach(ep => {
+        const key = (ep.series_name || ep.original_title || ep.title).trim();
+        if (!map.has(key)) map.set(key, { name: key, episodes: [], poster_id: ep.id, rating: ep.rating || "", genres: ep.genres || "", overview: ep.overview || "", source_type: ep.source_type });
+        const g = map.get(key);
+        g.episodes.push(ep);
+        if (!g.rating && ep.rating) g.rating = ep.rating;
+        if (!g.genres && ep.genres) g.genres = ep.genres;
+        if (!g.overview && ep.overview) g.overview = ep.overview;
+      });
+      return Array.from(map.values()).map(g => {
+        const seasons = new Set(g.episodes.map(e => e.season_number || 1));
+        return { ...g, seasonCount: seasons.size, epCount: g.episodes.length };
+      });
+    }
+
+    function getHeroPool() {
+      const movies = state.movies.filter(m => m.media_type !== "series").map(m => ({ type: "movie", item: m, id: m.id, title: m.title, overview: m.overview || "", rating: m.rating || "", poster_id: m.id }));
+      const series = groupSeries(state.movies).map(s => ({ type: "series", item: s, title: s.name, overview: s.overview || "", rating: s.rating || "", poster_id: s.poster_id }));
+      const pool = [...movies, ...series];
+      if (!pool.length) return [];
+      let seed = hashSeed(getSeedDateString());
+      for (let i = pool.length - 1; i > 0; i--) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const j = seed % (i + 1);
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      return pool.slice(0, 6);
+    }
+
+    function posterHtml(id, title) {
+      const letter = esc((title || "M").trim().charAt(0).toUpperCase());
+      return `<div class="card-img-wrap"><img src="/poster/${id}" alt="${esc(title)}" onerror="this.remove();" /><div class="card-img-placeholder">${letter}</div></div>`;
+    }
+
+    function renderHero() {
+      const dateStr = getSeedDateString();
+      $("heroDateBadge").textContent = "منتخب تصادفی روز · " + dateStr;
+      $("settingsHeroDate").textContent = "تاریخ فعال بنر: " + dateStr;
+      const pool = getHeroPool();
+      if (!pool.length) return;
+      const entry = pool[state.heroIndex % pool.length];
+      $("heroTitle").textContent = entry.title;
+      $("heroOverview").textContent = entry.overview || "برای مشاهده جزئیات و پخش روی دکمه زیر کلیک کنید.";
+      $("heroTypeBadge").textContent = entry.type === "series" ? `کالکشن سریال · ${entry.item.seasonCount} فصل` : "فیلم ویژه";
+      $("heroRatingBadge").textContent = entry.rating ? `IMDb ${entry.rating}` : "آماده پخش";
+      const img = $("heroImg");
+      img.src = `/poster/${entry.poster_id}`;
+      img.classList.remove("hidden");
+      img.onerror = () => img.classList.add("hidden");
+      $("heroOpenBtn").onclick = () => entry.type === "series" ? openSeriesPage(entry.item.name) : openMoviePage(entry.item.id);
+    }
+
+    function renderKPIs() {
+      $("kpiMovies").textContent = state.movies.filter(m => m.media_type !== "series").length;
+      $("kpiSeries").textContent = groupSeries(state.movies).length;
+      $("kpiCollections").textContent = state.collections.length;
+      $("kpiTvUsb").textContent = state.movies.filter(m => m.source_type === "tv_usb").length;
+    }
+
+    function renderFilterBar() {
+      const genres = new Set();
+      const customCats = new Set();
+      state.movies.forEach(m => {
+        (m.genres || "").split(/[,،]/).map(s => s.trim()).filter(Boolean).forEach(g => genres.add(g));
+        if (m.custom_category) customCats.add(m.custom_category.trim());
+      });
+      const chips = [
+        { id: "all", label: "همه قفسه‌ها" },
+        { id: "tv_usb", label: "هارد اکسترنال TV" },
+        ...Array.from(genres).map(g => ({ id: "genre:" + g, label: g })),
+        ...Array.from(customCats).map(c => ({ id: "cat:" + c, label: "★ " + c })),
+      ];
+      $("filterBar").innerHTML = chips.map(c => `<button class="chip ${state.selectedFilter === c.id ? "active" : ""}" data-filter="${esc(c.id)}">${esc(c.label)}</button>`).join("");
+      $("filterBar").querySelectorAll("[data-filter]").forEach(btn => {
+        btn.onclick = () => { state.selectedFilter = btn.dataset.filter; renderFilterBar(); renderHome(); };
+      });
+    }
+
+    function movieCard(m) {
+      const sub = [m.year, m.rating ? "IMDb " + m.rating : "", m.source_type === "tv_usb" ? "هارد TV" : ""].filter(Boolean).join(" · ");
+      return `<div class="card" data-open-movie="${m.id}">${posterHtml(m.id, m.title)}<div class="card-body"><div class="card-title">${esc(m.title)}</div><div class="card-sub">${esc(sub || m.genres || "فیلم")}</div></div></div>`;
+    }
+
+    function seriesCard(s) {
+      return `<div class="card" data-open-series="${esc(s.name)}">${posterHtml(s.poster_id, s.name)}<div class="card-body"><div class="card-title">${esc(s.name)}</div><div class="card-sub" style="color:var(--gold);">${s.seasonCount} فصل · ${s.epCount} قسمت</div></div></div>`;
+    }
+
+    function colCard(c) {
+      return `<div class="card" data-open-col="${c.id}"><div class="card-img-wrap"><div class="card-img-placeholder">📚</div></div><div class="card-body"><div class="card-title">${esc(c.name)}</div><div class="card-sub">${c.movie_count || 0} فیلم</div></div></div>`;
+    }
+
+    function bindCards() {
+      document.querySelectorAll("[data-open-movie]").forEach(el => el.onclick = () => openMoviePage(Number(el.dataset.openMovie)));
+      document.querySelectorAll("[data-open-series]").forEach(el => el.onclick = () => openSeriesPage(el.dataset.openSeries));
+      document.querySelectorAll("[data-open-col]").forEach(el => el.onclick = () => openCollectionPage(Number(el.dataset.openCol)));
+    }
+
+    function renderHome() {
+      const q = state.search.trim().toLowerCase();
+      const f = state.selectedFilter;
+      const isFiltering = q.length > 0 || f !== "all";
+      $("filteredWrap").classList.toggle("hidden", !isFiltering);
+      $("shelvesWrap").classList.toggle("hidden", isFiltering);
+
+      if (isFiltering) {
+        const list = state.movies.filter(m => {
+          const mq = !q || (m.title || "").toLowerCase().includes(q) || (m.series_name || "").toLowerCase().includes(q) || (m.genres || "").toLowerCase().includes(q);
+          const mf = f === "all"
+            || (f === "tv_usb" && m.source_type === "tv_usb")
+            || (f.startsWith("genre:") && (m.genres || "").includes(f.slice(6)))
+            || (f.startsWith("cat:") && (m.custom_category || "").trim() === f.slice(4));
+          return mq && mf;
+        });
+        $("filteredTitle").textContent = `نتایج (${list.length} مورد)`;
+        $("filteredGrid").innerHTML = list.map(movieCard).join("") || `<div class="muted">موردی یافت نشد.</div>`;
+        bindCards();
+        return;
+      }
+
+      const seriesList = groupSeries(state.movies);
+      const moviesOnly = state.movies.filter(m => m.media_type !== "series");
+      let html = "";
+      if (seriesList.length) {
+        html += `<div class="section"><div class="section-head"><h2>سریال‌ها (کالکشن تجمیعی)</h2></div><div class="shelf">${seriesList.map(seriesCard).join("")}</div></div>`;
+      }
+      if (state.collections.length) {
+        html += `<div class="section"><div class="section-head"><h2>کالکشن‌های فیلم</h2></div><div class="shelf">${state.collections.map(colCard).join("")}</div></div>`;
+      }
+      const genresMap = new Map();
+      const catMap = new Map();
+      moviesOnly.forEach(m => {
+        (m.genres || "").split(/[,،]/).map(s => s.trim()).filter(Boolean).forEach(g => {
+          if (!genresMap.has(g)) genresMap.set(g, []);
+          genresMap.get(g).push(m);
+        });
+        if (m.custom_category && m.custom_category.trim()) {
+          const c = m.custom_category.trim();
+          if (!catMap.has(c)) catMap.set(c, []);
+          catMap.get(c).push(m);
+        }
+      });
+      if (moviesOnly.length) {
+        html += `<div class="section"><div class="section-head"><h2>همه فیلم‌ها</h2></div><div class="shelf">${moviesOnly.slice(0, 20).map(movieCard).join("")}</div></div>`;
+      }
+      Array.from(catMap.entries()).forEach(([c, list]) => {
+        html += `<div class="section"><div class="section-head"><h2>★ دسته شخصی: ${esc(c)}</h2></div><div class="shelf">${list.map(movieCard).join("")}</div></div>`;
+      });
+      Array.from(genresMap.entries()).slice(0, 6).forEach(([g, list]) => {
+        html += `<div class="section"><div class="section-head"><h2>ژانر ${esc(g)}</h2></div><div class="shelf">${list.map(movieCard).join("")}</div></div>`;
+      });
+      $("shelvesWrap").innerHTML = html || `<div class="glass muted" style="margin-top:20px;text-align:center;">هنوز فیلمی در آرشیو نیست. از تب تنظیمات پوشه فیلم‌ها را اضافه و اسکن کنید.</div>`;
+      bindCards();
+    }
+
+    function renderSeriesTab() {
+      const list = groupSeries(state.movies);
+      $("seriesGrid").innerHTML = list.map(seriesCard).join("") || `<div class="muted">هنوز سریالی شناسایی نشده است.</div>`;
+      bindCards();
+    }
+
+    function renderCollectionsTab() {
+      $("collectionsGrid").innerHTML = state.collections.map(colCard).join("") || `<div class="muted">کالکشنی ساخته نشده است.</div>`;
+      bindCards();
+    }
+
+    function renderSettingsTab() {
+      $("sourcesBody").innerHTML = state.sources.map(s => `
+        <tr>
+          <td>${esc(s.name)}</td>
+          <td><span class="badge">${esc(s.source_type === "tv_usb" ? "هارد TV" : "PC / HDD")}</span></td>
+          <td dir="ltr" style="font-size:11px;color:var(--muted);">${esc(s.path)}</td>
+          <td><button class="btn btn-danger" data-del-src="${s.id}">حذف</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="4" class="muted">هنوز منبعی اضافه نشده است.</td></tr>`;
+
+      $("sourcesBody").querySelectorAll("[data-del-src]").forEach(b => b.onclick = async () => {
+        await api(`/api/sources/${b.dataset.delSrc}`, { method: "DELETE" });
+        await loadAll();
+        toast("منبع حذف شد.");
+      });
+
+      const def = state.settings.default_player || "potplayer";
+      $("playersGrid").innerHTML = Object.entries(state.players).map(([k, p]) => `
+        <button class="glass" style="text-align:right;cursor:pointer;border-color:${def === k ? "var(--gold)" : "var(--border)"};" data-pick-player="${k}">
+          <div style="font-weight:800;color:#fff;">${esc(p.name)}</div>
+          <div class="muted" style="font-size:11px;margin-top:4px;">${p.installed ? "✓ در دسترس / نصب‌شده" : "نصب نیست (از پیش‌فرض استفاده می‌شود)"}</div>
+          ${def === k ? `<div style="color:var(--gold);font-size:11px;font-weight:700;margin-top:6px;">● پیش‌فرض فعال</div>` : ""}
+        </button>
+      `).join("");
+
+      $("playersGrid").querySelectorAll("[data-pick-player]").forEach(b => b.onclick = async () => {
+        state.settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ default_player: b.dataset.pickPlayer }) });
+        renderSettingsTab();
+        toast(`پخش‌کننده پیش‌فرض تغییر کرد.`);
+      });
+
+      $("setServerName").value = state.settings.server_name || "PC-HOME";
+      $("apiStatusNote").textContent = `TMDb: ${state.settings.tmdb_configured ? "ثبت‌شده (" + state.settings.tmdb_api_key_masked + ")" : "ثبت نشده"} · OpenSubtitles: ${state.settings.opensubtitles_configured ? "ثبت‌شده" : "ثبت نشده"}`;
+    }
+
+    function closeFullPages() {
+      ["pageMovie", "pageSeries", "pageCollection"].forEach(id => $(id).classList.add("hidden"));
+      $("mainShell").classList.remove("hidden");
+    }
+
+    async function playMovie(movie, playerKey) {
+      if (movie.source_type === "tv_usb") {
+        toast("این فایل روی هارد اکسترنال تلویزیون است؛ از داخل اپ اندروید تی‌وی پخش کنید.");
+        return;
+      }
+      if (playerKey === "browser") {
+        const v = $("vmVideo");
+        v.innerHTML = "";
+        v.src = `/stream/${movie.id}`;
+        (movie.subtitles || []).forEach((s, i) => {
+          const tr = document.createElement("track");
+          tr.kind = "subtitles";
+          tr.label = s.language === "fa" ? "فارسی" : s.file_name;
+          tr.srclang = s.language === "fa" ? "fa" : "en";
+          tr.src = `/subtitle/${s.id}.vtt`;
+          if (i === 0 || s.language === "fa") tr.default = true;
+          v.appendChild(tr);
+        });
+        $("vmTitle").textContent = movie.title;
+        $("videoModal").classList.remove("hidden");
+        return;
+      }
+      try {
+        const res = await api(`/api/movies/${movie.id}/play-native`, { method: "POST", body: JSON.stringify({ player: playerKey }) });
+        toast(`در حال اجرا با پخش‌کننده ${res.player}...`);
+      } catch (e) {
+        toast("خطا در اجرای پخش‌کننده: " + e.message);
       }
     }
 
-    function openMovieModal(m) {
-      EDIT_MOVIE = m;
-      document.getElementById('m-head').textContent = m.title;
-      document.getElementById('m-title').value = m.title || '';
-      document.getElementById('m-en').value = m.original_title || '';
-      document.getElementById('m-type').value = m.media_type || 'movie';
-      document.getElementById('m-series-name').value = m.series_name || '';
-      document.getElementById('m-season').value = m.season_number || '';
-      document.getElementById('m-episode').value = m.episode_number || '';
-      document.getElementById('m-year').value = m.year || '';
-      document.getElementById('m-rating').value = m.rating || '';
-      document.getElementById('m-genres').value = m.genres || '';
-      document.getElementById('m-overview').value = m.overview || '';
-      document.getElementById('m-storage').textContent = 'محل ذخیره: ' + (m.source_name || 'PC') + ' — ' + (m.file_path || '');
-      document.getElementById('m-fav').className = 'chip' + (m.favorite ? ' gold-on' : '');
-      document.getElementById('m-later').className = 'chip' + (m.watch_later ? ' gold-on' : '');
-      document.getElementById('m-watched').className = 'chip' + (m.watched ? ' gold-on' : '');
-      document.getElementById('detail-modal').classList.add('open');
+    function openMoviePage(id) {
+      const m = state.movies.find(x => x.id === id);
+      if (!m) return;
+      state.activeMovie = m;
+      closeFullPages();
+      $("mainShell").classList.add("hidden");
+      $("pmImg").src = `/poster/${m.id}`;
+      $("pmTitle").textContent = m.title;
+      $("pmOverview").textContent = m.overview || "توضیحات ثبت نشده است؛ از دکمه دریافت اطلاعات TMDb استفاده کنید.";
+      $("pmPath").textContent = m.file_path;
+      $("pmBadges").innerHTML = [
+        m.rating ? `<span class="badge badge-gold">IMDb ${esc(m.rating)}</span>` : "",
+        m.year ? `<span class="badge">${esc(m.year)}</span>` : "",
+        m.genres ? `<span class="badge">${esc(m.genres)}</span>` : "",
+        m.source_type === "tv_usb" ? `<span class="badge badge-sky">هارد اکسترنال TV</span>` : "",
+      ].join("");
+
+      $("pmPlayerSelect").value = state.settings.default_player || "potplayer";
+      $("pmPlayBtn").onclick = () => playMovie(m, $("pmPlayerSelect").value);
+      $("pmAddColSelect").innerHTML = state.collections.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("") || `<option value="">کالکشنی وجود ندارد</option>`;
+      $("pmAddColBtn").onclick = async () => {
+        const cid = $("pmAddColSelect").value;
+        if (!cid) return;
+        await api(`/api/movies/${m.id}/collections/${cid}`, { method: "POST" });
+        await loadAll();
+        toast("به کالکشن اضافه شد.");
+      };
+      $("pmFetchBtn").onclick = async () => {
+        try {
+          const r = await api(`/api/movies/${m.id}/fetch-metadata`, { method: "POST" });
+          await loadAll();
+          openMoviePage(id);
+          toast(r.updated ? "اطلاعات از TMDb بروزرسانی شد." : "نتیجه‌ای در TMDb پیدا نشد.");
+        } catch (e) { toast(e.message); }
+      };
+
+      $("pmViewBox").classList.remove("hidden");
+      $("pmEditBox").classList.add("hidden");
+      $("edTitle").value = m.title || "";
+      $("edOrig").value = m.original_title || "";
+      $("edType").value = m.media_type || "movie";
+      $("edSeriesName").value = m.series_name || "";
+      $("edSeason").value = m.season_number || "";
+      $("edEpisode").value = m.episode_number || "";
+      $("edGenres").value = m.genres || "";
+      $("edCustomCat").value = m.custom_category || "";
+      $("edOverview").value = m.overview || "";
+      $("pageMovie").classList.remove("hidden");
     }
 
-    function playInPc(m) {
-      const video = document.getElementById('pc-video');
-      while (video.firstChild) video.removeChild(video.firstChild);
-      video.src = '/stream/' + m.id;
-      const faSub = (m.subtitles || []).find(s => s.language === 'fa') || (m.subtitles || [])[0];
-      if (faSub) {
-        const track = document.createElement('track');
-        track.kind = 'subtitles';
-        track.label = faSub.language === 'fa' ? 'فارسی' : faSub.language;
-        track.srclang = faSub.language || 'fa';
-        track.src = '/subtitle/' + faSub.id + '.vtt';
-        track.default = true;
-        video.appendChild(track);
-      }
-      document.getElementById('p-title').textContent = m.title;
-      document.getElementById('detail-modal').classList.remove('open');
-      document.getElementById('player-modal').classList.add('open');
+    function openSeriesPage(seriesName) {
+      const s = groupSeries(state.movies).find(x => x.name === seriesName);
+      if (!s) return;
+      state.activeSeriesName = seriesName;
+      const seasons = Array.from(new Set(s.episodes.map(e => e.season_number || 1))).sort((a, b) => a - b);
+      state.activeSeason = seasons[0];
+      closeFullPages();
+      $("mainShell").classList.add("hidden");
+      $("psImg").src = `/poster/${s.poster_id}`;
+      $("psTitle").textContent = s.name;
+      $("psOverview").textContent = s.overview || "برای دریافت خلاصه و عنوان قسمت‌ها دکمه بروزرسانی آنلاین TMDb را بزنید.";
+      $("psBadges").innerHTML = [
+        `<span class="badge badge-gold">کالکشن سریال · ${s.seasonCount} فصل · ${s.epCount} قسمت</span>`,
+        s.rating ? `<span class="badge">IMDb ${esc(s.rating)}</span>` : "",
+      ].join("");
+      $("psPlayerSelect").value = state.settings.default_player || "potplayer";
+      $("psSyncBtn").onclick = async () => {
+        try {
+          const r = await api("/api/series/fetch-metadata", { method: "POST", body: JSON.stringify({ series_name: s.name }) });
+          await loadAll();
+          openSeriesPage(seriesName);
+          toast(r.updated ? `${r.episodes_updated} قسمت از TMDb بروزرسانی شد.` : "سریال در TMDb یافت نشد.");
+        } catch (e) { toast(e.message); }
+      };
+
+      const renderEpSeason = () => {
+        $("psSeasonTabs").innerHTML = seasons.map(num => `<button class="chip ${num === state.activeSeason ? "active" : ""}" data-snum="${num}">فصل ${num}</button>`).join("");
+        $("psSeasonTabs").querySelectorAll("[data-snum]").forEach(b => b.onclick = () => { state.activeSeason = Number(b.dataset.snum); renderEpSeason(); });
+        const eps = s.episodes.filter(e => (e.season_number || 1) === state.activeSeason).sort((a, b) => (a.episode_number || 0) - (b.episode_number || 0));
+        $("psEpisodes").innerHTML = eps.map(ep => `
+          <div class="ep-card">
+            <div style="min-width:0;">
+              <div class="row"><span class="badge badge-gold">قسمت ${ep.episode_number || "?"}</span><span class="muted" style="font-size:11px;">${esc(ep.duration || "")}</span></div>
+              <div style="font-weight:700;font-size:13px;margin-top:6px;">${esc(ep.title)}</div>
+              <div class="muted" style="font-size:11px;margin-top:3px;">${esc(ep.source_type === "tv_usb" ? "هارد اکسترنال TV" : ep.video_file)}</div>
+            </div>
+            <button class="btn btn-gold" data-ep-play="${ep.id}">▶ پخش</button>
+          </div>
+        `).join("");
+        $("psEpisodes").querySelectorAll("[data-ep-play]").forEach(b => b.onclick = () => {
+          const ep = eps.find(x => x.id === Number(b.dataset.epPlay));
+          if (ep) playMovie(ep, $("psPlayerSelect").value);
+        });
+      };
+      renderEpSeason();
+      $("pageSeries").classList.remove("hidden");
+    }
+
+    function openCollectionPage(id) {
+      const c = state.collections.find(x => x.id === id);
+      if (!c) return;
+      state.activeColId = id;
+      closeFullPages();
+      $("mainShell").classList.add("hidden");
+      $("pcTitle").textContent = c.name;
+      const members = state.movies.filter(m => (m.collections || []).some(mc => mc.id === id));
+      $("pcGrid").innerHTML = members.map(movieCard).join("") || `<div class="muted">هنوز فیلمی در این کالکشن نیست.</div>`;
+      bindCards();
+      $("pcDeleteBtn").onclick = async () => {
+        await api(`/api/collections/${id}`, { method: "DELETE" });
+        await loadAll();
+        closeFullPages();
+        toast("کالکشن حذف شد.");
+      };
+      $("pageCollection").classList.remove("hidden");
     }
 
     async function loadAll() {
+      const [status, movies, collections, sources, settings, players] = await Promise.all([
+        api("/api/status"),
+        api("/api/movies"),
+        api("/api/collections"),
+        api("/api/sources"),
+        api("/api/settings"),
+        api("/api/players/detect"),
+      ]);
+      state.movies = movies;
+      state.collections = collections;
+      state.sources = sources;
+      state.settings = settings;
+      state.players = players.players || {};
+      $("serverAddrText").textContent = `${status.ip}:${status.port}`;
+      renderKPIs();
+      renderHero();
+      renderFilterBar();
+      renderHome();
+      renderSeriesTab();
+      renderCollectionsTab();
+      renderSettingsTab();
+    }
+
+    async function runScanAndCleanup() {
+      const r = await api("/api/scan", { method: "POST" });
+      await loadAll();
+      const msg = `اسکن و پاکسازی انجام شد: ${r.added_movies} جدید · ${r.deleted_movies || 0} حذف‌شده پاک شد · ${r.found_subtitles} زیرنویس`;
+      $("scanReport").textContent = msg;
+      $("scanReport").classList.remove("hidden");
+      toast(msg);
+    }
+
+    async function pollPairing() {
       try {
-        const st = await (await fetch('/api/status')).json();
-        document.getElementById('status-pill').textContent = '● آنلاین • ' + st.ip + ':' + st.port;
-        document.getElementById('k-subs').textContent = st.subtitles_count;
-        document.getElementById('k-cache').textContent = st.poster_cache_mb + ' MB';
-        const sets = await (await fetch('/api/settings')).json();
-        applyToggle('tog-enc', sets.auto_sub_encoding);
-        applyToggle('tog-mdns', sets.mdns_enabled);
-        applyToggle('tog-autosub', sets.auto_download_persian_sub);
-        document.getElementById('key-status').textContent =
-          'TMDb: ' + (sets.tmdb_configured ? sets.tmdb_api_key_masked : 'ثبت نشده') +
-          ' | OpenSubtitles: ' + (sets.opensubtitles_configured ? sets.opensubtitles_api_key_masked : 'ثبت نشده');
-        renderSources(await (await fetch('/api/sources')).json());
-        ALL_MOVIES = await (await fetch('/api/movies')).json();
-        document.getElementById('k-movies').textContent = ALL_MOVIES.filter(x => x.media_type !== 'series').length;
-        document.getElementById('k-series').textContent = ALL_MOVIES.filter(x => x.media_type === 'series').length;
-        renderMovies();
-      } catch (_e) {}
+        const res = await api("/api/pair/pending");
+        const box = $("pairBanner");
+        if (!res.requests || !res.requests.length) { box.classList.add("hidden"); return; }
+        box.classList.remove("hidden");
+        box.innerHTML = res.requests.map(r => `
+          <div class="row between">
+            <div>
+              <div style="font-weight:700;font-size:13px;">درخواست اتصال از ${esc(r.device_name)} (${esc(r.client_ip)})</div>
+              <div class="pair-code">${esc(r.code)}</div>
+            </div>
+            <div class="row">
+              <button class="btn btn-gold" data-approve="${esc(r.request_id)}">تأیید اتصال</button>
+              <button class="btn btn-danger" data-reject="${esc(r.request_id)}">رد</button>
+            </div>
+          </div>
+        `).join("");
+        box.querySelectorAll("[data-approve]").forEach(b => b.onclick = async () => {
+          await api(`/api/pair/${b.dataset.approve}/approve`, { method: "POST" });
+          toast("اتصال تأیید و توکن ارسال شد."); pollPairing();
+        });
+        box.querySelectorAll("[data-reject]").forEach(b => b.onclick = async () => {
+          await api(`/api/pair/${b.dataset.reject}/reject`, { method: "POST" });
+          pollPairing();
+        });
+      } catch (_) {}
     }
 
-    async function pollPairingRequests() {
-      try {
-        const res = await fetch('/api/pair/pending');
-        if (!res.ok) return;
-        const data = await res.json();
-        const wrap = document.getElementById('pair-requests-wrap');
-        clearEl(wrap);
-        for (const req of (data.requests || [])) {
-          const card = document.createElement('div'); card.className = 'card pair-alert';
-          const row = document.createElement('div'); row.className = 'row between';
-          const info = document.createElement('div');
-          const h = document.createElement('div'); h.style.color = '#f4c15d'; h.style.fontWeight = '800';
-          h.textContent = 'درخواست اتصال از ' + req.device_name + ' (' + req.client_ip + ')';
-          const code = document.createElement('div'); code.className = 'ltr code-badge';
-          code.textContent = String(req.code).slice(0,3) + ' ' + String(req.code).slice(3);
-          info.append(h, code);
-          const acts = document.createElement('div'); acts.className = 'row';
-          const ok = document.createElement('button'); ok.className = 'btn-gold-solid'; ok.textContent = 'تایید و ارسال توکن';
-          ok.addEventListener('click', async () => {
-            await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/approve', { method: 'POST' });
-            toast('دستگاه تایید شد'); pollPairingRequests();
-          });
-          const no = document.createElement('button'); no.className = 'btn-del'; no.textContent = 'رد';
-          no.addEventListener('click', async () => {
-            await fetch('/api/pair/' + encodeURIComponent(req.request_id) + '/reject', { method: 'POST' });
-            pollPairingRequests();
-          });
-          acts.append(ok, no); row.append(info, acts); card.appendChild(row); wrap.appendChild(card);
-        }
-      } catch (_e) {}
-    }
-
-    async function toggleSetting(key, btnId) {
-      const next = document.getElementById(btnId).classList.contains('on') ? '0' : '1';
-      await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: next }) });
-      applyToggle(btnId, next); toast('ذخیره شد');
-    }
-
-    document.getElementById('tog-enc').addEventListener('click', () => toggleSetting('auto_sub_encoding', 'tog-enc'));
-    document.getElementById('tog-mdns').addEventListener('click', () => toggleSetting('mdns_enabled', 'tog-mdns'));
-    document.getElementById('tog-autosub').addEventListener('click', () => toggleSetting('auto_download_persian_sub', 'tog-autosub'));
-    document.getElementById('btn-shutdown').addEventListener('click', async () => {
-      if (!confirm('سرور My Movie خاموش شود؟')) return;
-      await fetch('/api/server/shutdown', { method: 'POST' });
-      document.body.innerHTML = '<div style="display:flex;height:100vh;align-items:center;justify-content:center;color:#f4c15d;font-size:20px;font-family:sans-serif;">سرور My Movie خاموش شد. می‌توانید این پنجره را ببندید.</div>';
+    // Wire events
+    document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => {
+      closeFullPages();
+      document.querySelectorAll(".nav-btn").forEach(x => x.classList.toggle("active", x === b));
+      ["home", "series", "collections", "settings"].forEach(t => $(`tab-${t}`).classList.toggle("hidden", t !== b.dataset.tab));
     });
-    document.getElementById('btn-scan').addEventListener('click', async () => {
-      toast('در حال اسکن...');
-      const r = await (await fetch('/api/scan', { method: 'POST' })).json();
-      toast(r.added_movies + ' مورد جدید و ' + r.found_subtitles + ' زیرنویس پیدا شد'); loadAll();
+    document.querySelectorAll("[data-back]").forEach(b => b.onclick = closeFullPages);
+    document.addEventListener("keydown", (e) => {
+      const inInput = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+      if (e.key === "Escape" || (!inInput && e.key === "Backspace")) {
+        if (!$("videoModal").classList.contains("hidden")) { $("vmVideo").pause(); $("videoModal").classList.add("hidden"); return; }
+        closeFullPages();
+      }
     });
-    document.getElementById('btn-fetch-all').addEventListener('click', async () => {
-      toast('در حال دریافت اطلاعات TMDb...');
-      const r = await (await fetch('/api/movies/fetch-all-metadata', { method: 'POST' })).json();
-      toast('به‌روزرسانی موفق: ' + r.updated); loadAll();
-    });
-    document.getElementById('btn-auto-sub').addEventListener('click', async () => {
-      toast('در حال دانلود زیرنویس فارسی...');
-      const data = await (await fetch('/api/subtitles/auto-download-missing', { method: 'POST' })).json();
-      toast('دانلود موفق: ' + (data.downloaded || 0)); loadAll();
-    });
-    document.getElementById('btn-add-src').addEventListener('click', async () => {
-      const name = document.getElementById('src-name').value.trim();
-      const path = document.getElementById('src-path').value.trim();
-      const source_type = document.getElementById('src-type').value;
+    $("heroNextBtn").onclick = () => { state.heroIndex++; renderHero(); };
+    $("searchInput").oninput = (e) => { state.search = e.target.value; renderHome(); };
+    $("clearFilterBtn").onclick = () => { state.search = ""; state.selectedFilter = "all"; $("searchInput").value = ""; renderFilterBar(); renderHome(); };
+    $("btnQuickScan").onclick = runScanAndCleanup;
+    $("btnScanCleanup").onclick = runScanAndCleanup;
+    $("btnFetchAllMovies").onclick = async () => { toast("در حال بروزرسانی فیلم‌ها از TMDb..."); const r = await api("/api/movies/fetch-all-metadata", { method: "POST" }); await loadAll(); toast(`${r.updated} مورد بروزرسانی شد.`); };
+    $("btnFetchAllSeries").onclick = async () => { toast("در حال بروزرسانی سریال‌ها از TMDb..."); const r = await api("/api/series/fetch-all-metadata", { method: "POST" }); await loadAll(); toast(`${r.series_updated} سریال (${r.episodes_updated} قسمت) بروزرسانی شد.`); };
+    $("btnCreateCol").onclick = async () => {
+      const name = $("newColName").value.trim(); if (!name) return;
+      await api("/api/collections", { method: "POST", body: JSON.stringify({ name }) });
+      $("newColName").value = ""; await loadAll(); toast("کالکشن ساخته شد.");
+    };
+    $("btnAddSource").onclick = async () => {
+      const name = $("srcName").value.trim(), path = $("srcPath").value.trim();
       if (!name || !path) return;
-      await fetch('/api/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, path, source_type }) });
-      document.getElementById('src-name').value = ''; document.getElementById('src-path').value = ''; loadAll();
-    });
-    document.getElementById('btn-save-keys').addEventListener('click', async () => {
-      const body = {};
-      const t = document.getElementById('set-tmdb').value.trim();
-      const o = document.getElementById('set-os').value.trim();
-      if (t) body.tmdb_api_key = t;
-      if (o) body.opensubtitles_api_key = o;
-      await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      document.getElementById('set-tmdb').value = ''; document.getElementById('set-os').value = '';
-      toast('کلیدها ذخیره شدند'); loadAll();
-    });
-    document.getElementById('search-input').addEventListener('input', renderMovies);
-    document.querySelectorAll('[data-filter]').forEach(el => {
-      el.addEventListener('click', () => {
-        document.querySelectorAll('[data-filter]').forEach(x => x.classList.remove('active'));
-        el.classList.add('active'); CURRENT_FILTER = el.getAttribute('data-filter'); renderMovies();
+      try {
+        await api("/api/sources", { method: "POST", body: JSON.stringify({ name, path, source_type: "pc" }) });
+        $("srcName").value = ""; $("srcPath").value = ""; await loadAll(); toast("منبع اضافه شد.");
+      } catch (e) { toast(e.message); }
+    };
+    $("btnSaveSettings").onclick = async () => {
+      state.settings = await api("/api/settings", {
+        method: "POST",
+        body: JSON.stringify({ server_name: $("setServerName").value.trim(), tmdb_api_key: $("setTmdb").value.trim(), opensubtitles_api_key: $("setOs").value.trim() }),
       });
-    });
-    document.getElementById('m-close').addEventListener('click', () => document.getElementById('detail-modal').classList.remove('open'));
-    document.getElementById('m-play-pc').addEventListener('click', () => { if (EDIT_MOVIE) playInPc(EDIT_MOVIE); });
-    document.getElementById('p-close').addEventListener('click', () => {
-      const v = document.getElementById('pc-video'); v.pause(); v.removeAttribute('src'); v.load();
-      document.getElementById('player-modal').classList.remove('open');
-    });
-    document.getElementById('m-fav').addEventListener('click', async () => {
-      if (!EDIT_MOVIE) return;
-      const v = EDIT_MOVIE.favorite ? 0 : 1;
-      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ favorite: v }) });
-      EDIT_MOVIE.favorite = v; openMovieModal(EDIT_MOVIE); loadAll();
-    });
-    document.getElementById('m-later').addEventListener('click', async () => {
-      if (!EDIT_MOVIE) return;
-      const v = EDIT_MOVIE.watch_later ? 0 : 1;
-      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watch_later: v }) });
-      EDIT_MOVIE.watch_later = v; openMovieModal(EDIT_MOVIE); loadAll();
-    });
-    document.getElementById('m-watched').addEventListener('click', async () => {
-      if (!EDIT_MOVIE) return;
-      const v = EDIT_MOVIE.watched ? 0 : 1;
-      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ watched: v }) });
-      EDIT_MOVIE.watched = v; openMovieModal(EDIT_MOVIE); loadAll();
-    });
-    document.getElementById('m-tmdb').addEventListener('click', async () => {
-      if (!EDIT_MOVIE) return;
-      await fetch('/api/movies/' + EDIT_MOVIE.id + '/fetch-metadata', { method: 'POST' });
-      toast('اطلاعات به‌روز شد'); await loadAll();
-      const u = ALL_MOVIES.find(x => x.id === EDIT_MOVIE.id); if (u) openMovieModal(u);
-    });
-    document.getElementById('m-sub-dl').addEventListener('click', async () => {
-      if (!EDIT_MOVIE) return;
-      const sRes = await (await fetch('/api/movies/' + EDIT_MOVIE.id + '/subtitles/search', { method: 'POST' })).json();
-      const hits = sRes.results || []; if (!hits.length) return toast('زیرنویس فارسی پیدا نشد');
-      await fetch('/api/movies/' + EDIT_MOVIE.id + '/subtitles/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file_id: hits[0].file_id }) });
-      toast('زیرنویس فارسی دانلود شد'); loadAll();
-    });
-    document.getElementById('m-save').addEventListener('click', async () => {
-      if (!EDIT_MOVIE) return;
-      const body = {
-        title: document.getElementById('m-title').value.trim(),
-        original_title: document.getElementById('m-en').value.trim(),
-        media_type: document.getElementById('m-type').value,
-        series_name: document.getElementById('m-series-name').value.trim(),
-        rating: document.getElementById('m-rating').value.trim(),
-        genres: document.getElementById('m-genres').value.trim(),
-        overview: document.getElementById('m-overview').value.trim()
-      };
-      const yr = parseInt(document.getElementById('m-year').value, 10); if (!isNaN(yr)) body.year = yr;
-      const sn = parseInt(document.getElementById('m-season').value, 10); if (!isNaN(sn)) body.season_number = sn;
-      const en = parseInt(document.getElementById('m-episode').value, 10); if (!isNaN(en)) body.episode_number = en;
-      await fetch('/api/movies/' + EDIT_MOVIE.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      toast('ذخیره شد'); document.getElementById('detail-modal').classList.remove('open'); loadAll();
-    });
+      $("setTmdb").value = ""; $("setOs").value = ""; renderSettingsTab(); toast("تنظیمات ذخیره شد.");
+    };
+    $("btnTestNextDate").onclick = async () => {
+      const next = (parseInt(state.settings.hero_date_offset || "0", 10) || 0) + 1;
+      state.settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ hero_date_offset: String(next) }) });
+      state.heroIndex = 0; renderHero(); toast("تاریخ بنر به روز بعد تغییر کرد.");
+    };
+    $("btnResetDate").onclick = async () => {
+      state.settings = await api("/api/settings", { method: "POST", body: JSON.stringify({ hero_date_offset: "0" }) });
+      state.heroIndex = 0; renderHero(); toast("تاریخ بنر به امروز بازگشت.");
+    };
+    $("btnShutdown").onclick = async () => {
+      await api("/api/server/shutdown", { method: "POST" });
+      document.body.innerHTML = "<div style='display:flex;align-items:center;justify-content:center;height:100vh;color:#F4C15D;font-family:Tahoma;font-size:20px;'>سرور My Movie با موفقیت خاموش شد.</div>";
+    };
+    $("pmEditToggleBtn").onclick = () => { $("pmViewBox").classList.add("hidden"); $("pmEditBox").classList.remove("hidden"); };
+    $("pmCancelEditBtn").onclick = () => { $("pmEditBox").classList.add("hidden"); $("pmViewBox").classList.remove("hidden"); };
+    $("pmSaveBtn").onclick = async () => {
+      const m = state.activeMovie; if (!m) return;
+      await api(`/api/movies/${m.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: $("edTitle").value.trim(),
+          original_title: $("edOrig").value.trim(),
+          media_type: $("edType").value,
+          series_name: $("edSeriesName").value.trim(),
+          season_number: $("edSeason").value ? Number($("edSeason").value) : null,
+          episode_number: $("edEpisode").value ? Number($("edEpisode").value) : null,
+          genres: $("edGenres").value.trim(),
+          custom_category: $("edCustomCat").value.trim(),
+          overview: $("edOverview").value.trim(),
+        }),
+      });
+      await loadAll();
+      openMoviePage(m.id);
+      toast("تغییرات ذخیره شد.");
+    };
+    $("vmCloseBtn").onclick = () => { $("vmVideo").pause(); $("videoModal").classList.add("hidden"); };
 
     loadAll();
-    pollPairingRequests();
-    setInterval(pollPairingRequests, 2000);
+    setInterval(pollPairing, 2000);
+    pollPairing();
   </script>
 </body>
 </html>

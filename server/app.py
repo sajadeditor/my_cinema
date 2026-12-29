@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from zeroconf import ServiceInfo, Zeroconf
 
 from db import POSTER_DIR, SUB_CACHE_DIR, get_conn, get_settings, init_db, update_settings
-from scanner import fetch_tmdb_metadata_for_movie, scan_all_pc_sources
+from scanner import clean_title_and_year, detect_series_info, fetch_tmdb_metadata_for_movie, fetch_tmdb_metadata_for_series, scan_all_pc_sources
 from security import (
     constant_time_equals,
     is_forbidden_source_path,
@@ -26,11 +26,11 @@ from subtitle_service import (
     search_persian_subtitles,
 )
 
-APP_VERSION = "4.0.0"
+APP_VERSION = "5.0.0"
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 init_db()
-app = FastAPI(title="CineLAN Server", version=APP_VERSION)
+app = FastAPI(title="My Movie Server", version=APP_VERSION)
 # NO wildcard CORS: prevents arbitrary websites in the user's browser from hijacking the local server.
 
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
@@ -135,6 +135,7 @@ class MoviePatch(BaseModel):
     year: Optional[int] = Field(default=None, ge=1888, le=2100)
     rating: Optional[str] = Field(default=None, max_length=12)
     genres: Optional[str] = Field(default=None, max_length=240)
+    custom_category: Optional[str] = Field(default=None, max_length=80)
     overview: Optional[str] = Field(default=None, max_length=2000)
     favorite: Optional[bool] = None
     watch_later: Optional[bool] = None
@@ -338,7 +339,7 @@ def run_scan():
 def list_movies(
     q: Optional[str] = Query(None, max_length=120),
     genre: Optional[str] = Query(None, max_length=60),
-    source_type: Optional[str] = Query(None, pattern="^(pc|hdd)$"),
+    source_type: Optional[str] = Query(None, pattern="^(pc|hdd|tv_usb)$"),
     missing_fa_sub: Optional[bool] = Query(None),
     favorite: Optional[bool] = Query(None),
     watch_later: Optional[bool] = Query(None),
@@ -379,7 +380,7 @@ def list_movies(
         cols = conn.execute("SELECT c.id, c.name FROM collections c JOIN movie_collections mc ON mc.collection_id = c.id WHERE mc.movie_id=?", (r["id"],)).fetchall()
         d["subtitles"] = [dict(s) for s in subs]
         d["collections"] = [dict(c) for c in cols]
-        d["available"] = bool(r["source_type"] == "pc" and is_path_within_roots(r["file_path"], roots))
+        d["available"] = bool((r["source_type"] == "pc" and is_path_within_roots(r["file_path"], roots)) or r["source_type"] == "tv_usb")
         result.append(d)
     conn.close()
     return result
@@ -392,7 +393,7 @@ def patch_movie(movie_id: int, payload: MoviePatch):
         conn.close()
         raise HTTPException(404, "Movie not found")
     fields, values = [], []
-    for col in ("title", "original_title", "year", "rating", "genres", "overview", "progress"):
+    for col in ("title", "original_title", "year", "rating", "genres", "overview", "progress", "media_type", "series_name", "season_number", "episode_number", "custom_category"):
         val = getattr(payload, col)
         if val is not None:
             fields.append(f"{col}=?")
@@ -691,6 +692,8 @@ def api_get_settings():
         "auto_sub_encoding": s.get("auto_sub_encoding", "1"),
         "auto_download_persian_sub": s.get("auto_download_persian_sub", "1"),
         "mdns_enabled": s.get("mdns_enabled", "1"),
+        "default_player": s.get("default_player", "potplayer"),
+        "hero_date_offset": s.get("hero_date_offset", "0"),
         "tmdb_api_key_masked": mask_secret(s.get("tmdb_api_key", "")),
         "tmdb_configured": bool(s.get("tmdb_api_key", "")),
         "opensubtitles_api_key_masked": mask_secret(s.get("opensubtitles_api_key", "")),
@@ -728,6 +731,222 @@ def _open_studio_window(url: str) -> None:
         except Exception:
             pass
     threading.Thread(target=_runner, daemon=True).start()
+
+
+
+
+# ---------------- My Movie v5.0.0 Endpoints ----------------
+
+def _detect_installed_players() -> Dict[str, Dict[str, Any]]:
+    import shutil
+    players: Dict[str, Dict[str, Any]] = {
+        "potplayer": {"name": "PotPlayer", "exe": None, "installed": False},
+        "kmplayer": {"name": "KMPlayer", "exe": None, "installed": False},
+        "vlc": {"name": "VLC Player", "exe": None, "installed": False},
+        "system": {"name": "پخش‌کننده پیش‌فرض ویندوز", "exe": "system", "installed": True},
+        "browser": {"name": "پخش داخلی مرورگر", "exe": "browser", "installed": True},
+    }
+    if os.name == "nt":
+        candidates = {
+            "potplayer": [
+                shutil.which("PotPlayerMini64.exe"),
+                shutil.which("PotPlayerMini.exe"),
+                r"C:\Program Files\DAUM\PotPlayer\PotPlayerMini64.exe",
+                r"C:\Program Files (x86)\DAUM\PotPlayer\PotPlayerMini.exe",
+            ],
+            "kmplayer": [
+                shutil.which("KMPlayer64.exe"),
+                shutil.which("KMPlayer.exe"),
+                r"C:\Program Files\KMPlayer 64X\KMPlayer64.exe",
+                r"C:\KMPlayer\KMPlayer.exe",
+                r"C:\Program Files (x86)\The KMPlayer\KMPlayer.exe",
+            ],
+            "vlc": [
+                shutil.which("vlc.exe"),
+                r"C:\Program Files\VideoLAN\VLC\vlc.exe",
+                r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
+            ],
+        }
+        for key, paths in candidates.items():
+            for path in paths:
+                if path and os.path.isfile(path):
+                    players[key]["exe"] = path
+                    players[key]["installed"] = True
+                    break
+    else:
+        for key, bin_name in (("vlc", "vlc"), ("potplayer", "potplayer"), ("kmplayer", "kmplayer")):
+            found = shutil.which(bin_name)
+            if found:
+                players[key]["exe"] = found
+                players[key]["installed"] = True
+    return players
+
+
+@app.get("/api/players/detect")
+def api_detect_players(request: Request):
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Player detection is restricted to host PC.")
+    return {"players": _detect_installed_players(), "default_player": get_settings().get("default_player", "potplayer")}
+
+
+class NativePlayIn(BaseModel):
+    player: Optional[str] = Field(default=None, max_length=32)
+
+
+@app.post("/api/movies/{movie_id}/play-native")
+def api_play_native(movie_id: int, payload: NativePlayIn, request: Request):
+    import subprocess
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1"):
+        raise HTTPException(403, "Launching native PC players is restricted to host PC.")
+    conn = get_conn()
+    movie = conn.execute("SELECT file_path FROM movies WHERE id=?", (movie_id,)).fetchone()
+    conn.close()
+    if not movie:
+        raise HTTPException(404, "Movie not found.")
+    file_path = movie["file_path"]
+    if not is_path_within_roots(file_path, get_allowed_roots()):
+        raise HTTPException(403, "Access to this path is blocked.")
+    if not os.path.isfile(file_path):
+        raise HTTPException(404, "فایل روی هارد پیدا نشد. لطفاً اسکن مجدد انجام دهید.")
+
+    choice = (payload.player or get_settings().get("default_player", "potplayer")).lower()
+    detected = _detect_installed_players()
+    exe = detected.get(choice, {}).get("exe")
+
+    if choice == "system" or not exe or exe == "browser":
+        if os.name == "nt":
+            os.startfile(file_path)  # noqa: S606
+            return {"launched": True, "player": "system"}
+        raise HTTPException(400, "پخش‌کننده انتخاب‌شده نصب نیست. می‌توانید پخش داخلی مرورگر را انتخاب کنید.")
+
+    subprocess.Popen([exe, file_path], shell=False)
+    return {"launched": True, "player": choice, "exe": exe}
+
+
+class SeriesMetaIn(BaseModel):
+    series_name: str = Field(..., min_length=1, max_length=160)
+
+
+@app.post("/api/series/fetch-metadata", dependencies=[Depends(verify_lan_and_auth)])
+def api_fetch_series_meta(payload: SeriesMetaIn):
+    try:
+        return fetch_tmdb_metadata_for_series(payload.series_name.strip())
+    except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/api/series/fetch-all-metadata", dependencies=[Depends(verify_lan_and_auth)])
+def api_fetch_all_series_meta():
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT DISTINCT series_name FROM movies WHERE media_type='series' AND TRIM(series_name) != ''"
+    ).fetchall()
+    conn.close()
+    updated_shows = 0
+    updated_eps = 0
+    for r in rows:
+        try:
+            res = fetch_tmdb_metadata_for_series(r["series_name"])
+            if res.get("updated"):
+                updated_shows += 1
+                updated_eps += int(res.get("episodes_updated", 0))
+        except Exception:
+            continue
+    return {"series_checked": len(rows), "series_updated": updated_shows, "episodes_updated": updated_eps}
+
+
+class TvUsbFileIn(BaseModel):
+    file_name: str = Field(..., min_length=1, max_length=300)
+    uri: str = Field(..., min_length=1, max_length=800)
+    folder_name: str = Field(default="USB TV", max_length=160)
+    file_size: int = Field(default=0, ge=0)
+
+
+class TvUsbSyncIn(BaseModel):
+    device_id: str = Field(default="android-tv-usb", min_length=1, max_length=100)
+    device_name: str = Field(default="هارد اکسترنال TV", min_length=1, max_length=100)
+    files: List[TvUsbFileIn] = Field(default_factory=list)
+
+
+@app.post("/api/tv_usb/sync", dependencies=[Depends(verify_lan_and_auth)])
+def api_tv_usb_sync(payload: TvUsbSyncIn):
+    """
+    Syncs TV-attached USB HDD files with the PC server database so TV USB movies & series
+    get FULL feature parity: smart series detection, TMDb metadata, genres, custom categories,
+    collections, and automatic cleanup of deleted/renamed USB files!
+    """
+    src_path = f"tvusb://{payload.device_id}"
+    conn = get_conn()
+    src = conn.execute("SELECT id FROM sources WHERE path=?", (src_path,)).fetchone()
+    if src:
+        source_id = src["id"]
+        conn.execute("UPDATE sources SET name=?, last_seen=CURRENT_TIMESTAMP WHERE id=?", (payload.device_name, source_id))
+    else:
+        cur = conn.execute(
+            "INSERT INTO sources (name, path, source_type, device_id, last_seen) VALUES (?, ?, 'tv_usb', ?, CURRENT_TIMESTAMP)",
+            (payload.device_name, src_path, payload.device_id),
+        )
+        source_id = cur.lastrowid
+
+    seen_uris = set()
+    added = 0
+    for f in payload.files[:500]:
+        seen_uris.add(f.uri)
+        existing = conn.execute("SELECT id FROM movies WHERE file_path=?", (f.uri,)).fetchone()
+        if existing:
+            continue
+        clean_title, year, quality = clean_title_and_year(f.file_name)
+        m_type, s_name, s_num, e_num = detect_series_info(f.file_name, f.folder_name, "")
+        display_title = f"{s_name} - S{s_num:02d}E{e_num:02d}" if (m_type == "series" and s_num is not None and e_num is not None) else clean_title
+        conn.execute(
+            """
+            INSERT INTO movies
+            (source_id, title, original_title, year, quality, folder_path, video_file, file_path, file_size, media_type, series_name, season_number, episode_number)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                source_id,
+                display_title,
+                s_name if m_type == "series" else clean_title,
+                year,
+                quality or Path(f.file_name).suffix.lstrip(".").upper() or "USB",
+                f.folder_name,
+                f.file_name,
+                f.uri,
+                f.file_size,
+                m_type,
+                s_name,
+                s_num,
+                e_num,
+            ),
+        )
+        added += 1
+
+    # Purge deleted/renamed files from this TV USB device
+    deleted = 0
+    if seen_uris:
+        for r in conn.execute("SELECT id, file_path FROM movies WHERE source_id=?", (source_id,)).fetchall():
+            if r["file_path"] not in seen_uris:
+                conn.execute("DELETE FROM movies WHERE id=?", (r["id"],))
+                deleted += 1
+
+    conn.commit()
+    rows = conn.execute(
+        "SELECT m.*, s.name AS source_name, s.source_type AS source_type FROM movies m JOIN sources s ON s.id = m.source_id WHERE m.source_id=? ORDER BY m.id DESC",
+        (source_id,),
+    ).fetchall()
+    result = []
+    for r in rows:
+        d = dict(r)
+        cols = conn.execute("SELECT c.id, c.name FROM collections c JOIN movie_collections mc ON mc.collection_id = c.id WHERE mc.movie_id=?", (r["id"],)).fetchall()
+        d["subtitles"] = []
+        d["collections"] = [dict(c) for c in cols]
+        d["available"] = True
+        result.append(d)
+    conn.close()
+    return {"added": added, "deleted": deleted, "items": result}
 
 
 if __name__ == "__main__":
