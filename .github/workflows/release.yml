@@ -28,7 +28,7 @@ jobs:
         working-directory: server
         run: |
           pip install -r requirements.txt pyinstaller
-          pyinstaller --noconfirm --onedir --name MyMovie_Server --icon "..\assets\my_movie.ico" --add-data "static;static" app.py
+          pyinstaller --noconfirm --noconsole --onedir --name MyMovie_Server --icon "..\assets\my_movie.ico" --add-data "static;static" app.py
 
       - name: Build Upgradeable Installer
         shell: cmd
